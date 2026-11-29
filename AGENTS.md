@@ -1,3 +1,7 @@
+# Meso Market Tracker
+
+A web app that tracks and forecasts MapleStory meso prices, and lets users set Price Alerts and log their Trades.
+
 ## Agent skills
 
 ### Issue tracker
