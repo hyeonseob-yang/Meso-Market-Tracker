@@ -28,13 +28,9 @@ export default function Wrapper({
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
-          <h1 className="text-white text-lg font-medium tracking-wide">
-            Meso Tracker
-          </h1>
+          <h1 className="text-white text-lg font-medium tracking-wide">Meso Tracker</h1>
         </header>
-        <main className="mt-16 p-6 flex-1 min-h-0 overflow-auto">
-          {children}
-        </main>
+        <main className="mt-16 p-6 flex-1 min-h-0 overflow-auto">{children}</main>
       </div>
     </div>
   );

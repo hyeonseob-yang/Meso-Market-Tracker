@@ -9,12 +9,7 @@ import { deleteForecastSnapshot, listForecastSnapshots, type ForecastSnapshotSum
 import type { PriceRow } from "./chartConfig";
 import ConfirmDeleteButton from "./confirmDeleteButton";
 import SnapshotChart from "./snapshotChart";
-import {
-  actualForSnapshot,
-  eagerPriceFetchRange,
-  historyForSnapshot,
-  horizonLabel,
-} from "./snapshotPriceDerivation";
+import { actualForSnapshot, eagerPriceFetchRange, historyForSnapshot, horizonLabel } from "./snapshotPriceDerivation";
 
 export default function SnapshotsList({ initialSnapshots }: { initialSnapshots: ForecastSnapshotSummary[] }) {
   const [snapshots, setSnapshots] = useState(initialSnapshots);
@@ -84,10 +79,13 @@ export default function SnapshotsList({ initialSnapshots }: { initialSnapshots: 
                 <div className="min-w-0">
                   <p className="font-medium text-gray-900">{createdLabel}</p>
                   <p className="text-sm text-gray-600">
-                    {horizonLabel(snapshot)} · {snapshot.historyCount} history points ·{" "}
-                    {snapshot.points.length} forecast points
+                    {horizonLabel(snapshot)} · {snapshot.historyCount} history points · {snapshot.points.length}{" "}
+                    forecast points
                     {first && last && (
-                      <> · predicted {Math.round(first.predicted)} → {Math.round(last.predicted)}</>
+                      <>
+                        {" "}
+                        · predicted {Math.round(first.predicted)} → {Math.round(last.predicted)}
+                      </>
                     )}{" "}
                     · model: {snapshot.model}
                   </p>
@@ -111,9 +109,7 @@ export default function SnapshotsList({ initialSnapshots }: { initialSnapshots: 
                   )}
                 </div>
               </div>
-              {deleteError?.id === snapshot.id && (
-                <p className="mt-2 text-sm text-red-600">{deleteError.message}</p>
-              )}
+              {deleteError?.id === snapshot.id && <p className="mt-2 text-sm text-red-600">{deleteError.message}</p>}
               {isExpanded && (
                 <div className="mt-4">
                   <SnapshotChart

@@ -2,12 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { ForecastSnapshotSummary } from "../forecastActions";
 import type { PriceRow } from "./chartConfig";
-import {
-  actualForSnapshot,
-  eagerPriceFetchRange,
-  historyForSnapshot,
-  horizonLabel,
-} from "./snapshotPriceDerivation";
+import { actualForSnapshot, eagerPriceFetchRange, historyForSnapshot, horizonLabel } from "./snapshotPriceDerivation";
 
 function snapshot(overrides: Partial<ForecastSnapshotSummary> = {}): ForecastSnapshotSummary {
   return {

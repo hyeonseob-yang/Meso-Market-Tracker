@@ -30,7 +30,9 @@ export default function SignupPage() {
     return (
       <div className="mx-auto max-w-sm">
         <h2 className="text-lg font-medium text-gray-900">Check your email</h2>
-        <p className="mt-2 text-sm text-gray-600">We sent a confirmation link to {email}. Click it to finish signing up.</p>
+        <p className="mt-2 text-sm text-gray-600">
+          We sent a confirmation link to {email}. Click it to finish signing up.
+        </p>
       </div>
     );
   }

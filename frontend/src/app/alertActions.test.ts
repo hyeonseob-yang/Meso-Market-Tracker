@@ -15,8 +15,7 @@ import {
 function mockSupabaseSession(accessToken: string | null) {
   (createClient as ReturnType<typeof vi.fn>).mockResolvedValue({
     auth: {
-      getSession: () =>
-        Promise.resolve({ data: { session: accessToken ? { access_token: accessToken } : null } }),
+      getSession: () => Promise.resolve({ data: { session: accessToken ? { access_token: accessToken } : null } }),
     },
   });
 }
@@ -81,7 +80,13 @@ describe("createAlertSubscription", () => {
   });
 
   it("returns the subscription on success", async () => {
-    const subscription = { id: 1, webhookUrl: "https://discord.com/api/webhooks/1/a", name: "Test", high: null, low: null };
+    const subscription = {
+      id: 1,
+      webhookUrl: "https://discord.com/api/webhooks/1/a",
+      name: "Test",
+      high: null,
+      low: null,
+    };
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({
@@ -156,7 +161,13 @@ describe("updateAlertSubscription", () => {
   });
 
   it("returns the updated subscription on success", async () => {
-    const subscription = { id: 1, webhookUrl: "https://discord.com/api/webhooks/1/a", name: "New name", high: 500, low: null };
+    const subscription = {
+      id: 1,
+      webhookUrl: "https://discord.com/api/webhooks/1/a",
+      name: "New name",
+      high: 500,
+      low: null,
+    };
     vi.stubGlobal(
       "fetch",
       vi.fn().mockResolvedValue({

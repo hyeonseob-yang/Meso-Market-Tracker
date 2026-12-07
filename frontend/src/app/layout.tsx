@@ -30,7 +30,9 @@ export default async function RootLayout({
   // Supabase per request. Fine here since this only decides what to render,
   // not what to authorize - every real mutation is verified independently
   // against Supabase's JWKS in the backend regardless of this value.
-  const { data: { session } } = await supabase.auth.getSession();
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
   const user = session?.user ?? null;
 
   return (

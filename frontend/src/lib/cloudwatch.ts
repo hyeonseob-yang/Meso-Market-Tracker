@@ -1,8 +1,4 @@
-import {
-  CloudWatchLogsClient,
-  CreateLogStreamCommand,
-  PutLogEventsCommand,
-} from "@aws-sdk/client-cloudwatch-logs";
+import { CloudWatchLogsClient, CreateLogStreamCommand, PutLogEventsCommand } from "@aws-sdk/client-cloudwatch-logs";
 
 // Deliberately CLOUDWATCH_* rather than AWS_* — Vercel's own Lambda runtime
 // sets AWS_REGION/AWS_ACCESS_KEY_ID/etc. itself, so user-supplied values

@@ -10,8 +10,7 @@ import { deleteForecastSnapshot, fetchForecast, listForecastSnapshots, saveForec
 function mockSupabaseSession(accessToken: string | null) {
   (createClient as ReturnType<typeof vi.fn>).mockResolvedValue({
     auth: {
-      getSession: () =>
-        Promise.resolve({ data: { session: accessToken ? { access_token: accessToken } : null } }),
+      getSession: () => Promise.resolve({ data: { session: accessToken ? { access_token: accessToken } : null } }),
     },
   });
 }

@@ -24,17 +24,7 @@ import { DEFAULT_WINDOW_LABEL, WINDOWS, windowStart, type WindowLabel } from "./
 import CurrentPrice from "./currentPrice";
 import LastReading from "./lastReading";
 
-ChartJS.register(
-  Colors,
-  LinearScale,
-  PointElement,
-  LineElement,
-  TimeScale,
-  Title,
-  Tooltip,
-  Legend,
-  Filler,
-);
+ChartJS.register(Colors, LinearScale, PointElement, LineElement, TimeScale, Title, Tooltip, Legend, Filler);
 
 export default function AverageChart({
   initialPrices,
@@ -115,9 +105,7 @@ export default function AverageChart({
               disabled={isPending}
               aria-pressed={selected === window.label}
               className={`rounded px-3 py-1 text-sm font-medium disabled:opacity-50 ${
-                selected === window.label
-                  ? "bg-blue-700 text-white"
-                  : "bg-white text-gray-700 hover:bg-gray-200"
+                selected === window.label ? "bg-blue-700 text-white" : "bg-white text-gray-700 hover:bg-gray-200"
               }`}
             >
               {window.label}
@@ -125,7 +113,9 @@ export default function AverageChart({
           ))}
         </div>
         <div className="flex items-center gap-4">
-          {showForecast && forecast && forecast.points.length > 0 &&
+          {showForecast &&
+            forecast &&
+            forecast.points.length > 0 &&
             (isLoggedIn ? (
               <>
                 {saveError && <span className="text-sm text-red-600">{saveError}</span>}
@@ -166,9 +156,7 @@ export default function AverageChart({
         />
       </div>
       {showForecast && forecastLoading && <p className="mt-2 text-xs text-gray-500">Loading forecast…</p>}
-      {showForecast && forecast && (
-        <p className="mt-2 text-xs text-gray-500">Model: {forecast.model}</p>
-      )}
+      {showForecast && forecast && <p className="mt-2 text-xs text-gray-500">Model: {forecast.model}</p>}
     </div>
   );
 }

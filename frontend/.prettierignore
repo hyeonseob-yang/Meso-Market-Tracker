@@ -1,3 +1,5 @@
 # Ignore artifacts:
 build
 coverage
+# Rewritten by next build in its own format.
+tsconfig.json

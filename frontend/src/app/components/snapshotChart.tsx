@@ -19,25 +19,9 @@ import type { ForecastSnapshot } from "../forecastActions";
 import { buildChartData, buildChartOptions, computeAccuracy, computeSpanDays, type PriceRow } from "./chartConfig";
 
 // Re-registering is harmless (Chart.js dedups) and keeps this self-contained.
-ChartJS.register(
-  Colors,
-  LinearScale,
-  PointElement,
-  LineElement,
-  TimeScale,
-  Title,
-  Tooltip,
-  Legend,
-  Filler,
-);
+ChartJS.register(Colors, LinearScale, PointElement, LineElement, TimeScale, Title, Tooltip, Legend, Filler);
 
-export default function SnapshotChart({
-  snapshot,
-  actual,
-}: {
-  snapshot: ForecastSnapshot;
-  actual: PriceRow[] | null;
-}) {
+export default function SnapshotChart({ snapshot, actual }: { snapshot: ForecastSnapshot; actual: PriceRow[] | null }) {
   const accuracy = actual ? computeAccuracy(snapshot.points, actual) : null;
   const axis = { end: Date.now() };
 
