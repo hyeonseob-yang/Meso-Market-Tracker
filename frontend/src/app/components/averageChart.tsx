@@ -21,6 +21,7 @@ import { fetchPrices } from "../actions";
 import { fetchForecast, saveForecastSnapshot, type Forecast } from "../forecastActions";
 import { buildChartData, buildChartOptions, computeSpanDays, type PriceRow } from "./chartConfig";
 import { DEFAULT_WINDOW_LABEL, WINDOWS, windowStart, type WindowLabel } from "./chartWindows";
+import CurrentPrice from "./currentPrice";
 import LastReading from "./lastReading";
 
 ChartJS.register(
@@ -154,8 +155,9 @@ export default function AverageChart({
           </button>
         </div>
       </div>
-      <div className="mb-2">
+      <div className="mb-2 flex flex-wrap items-baseline gap-x-1">
         <LastReading datetime={prices[prices.length - 1]?.datetime} />
+        <CurrentPrice prices={prices} />
       </div>
       <div className="relative min-h-0 flex-1">
         <Line

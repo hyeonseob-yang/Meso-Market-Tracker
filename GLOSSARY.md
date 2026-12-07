@@ -19,6 +19,10 @@ _Avoid_: row, record, data point
 The mean traded price over the rolling 100B-meso trade window at the time of a Price Reading. Absent when the window had no completed trades.
 _Avoid_: price (on its own), mean
 
+**24h Change**:
+The percentage move from an earlier Average to the latest Average: the earlier one is the last Average at least 23½ hours before the latest, so a Collector post that lands a few minutes late still counts as 24 hours, and missing readings can make the gap longer than 24 hours.
+_Avoid_: daily change, 24h delta
+
 **Order Size**:
 One of the three amounts of meso the market reports prices for: 100M, 1B or 10B.
 _Avoid_: tier, lot, amount
