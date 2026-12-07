@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   Chart as ChartJS,
   Colors,
@@ -23,7 +24,8 @@ ChartJS.register(Colors, LinearScale, PointElement, LineElement, TimeScale, Titl
 
 export default function SnapshotChart({ snapshot, actual }: { snapshot: ForecastSnapshot; actual: PriceRow[] | null }) {
   const accuracy = actual ? computeAccuracy(snapshot.points, actual) : null;
-  const axis = { end: Date.now() };
+  const [now] = useState(() => Date.now());
+  const axis = { end: now };
 
   return (
     <div>

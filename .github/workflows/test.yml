@@ -34,5 +34,6 @@ jobs:
       - run: npm ci
       - run: npx tsc --noEmit
       - run: npx prettier --check .
+      - run: npm run lint
       - run: npm test
       - run: npm run build

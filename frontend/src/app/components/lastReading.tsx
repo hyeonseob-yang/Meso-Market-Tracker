@@ -20,6 +20,7 @@ export default function LastReading({ datetime }: { datetime: string | undefined
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only value, set after mount
     setNow(Date.now());
     const id = setInterval(() => setNow(Date.now()), REFRESH_INTERVAL_MS);
     return () => clearInterval(id);

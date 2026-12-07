@@ -55,6 +55,7 @@ export default function TradeLog({
 
   useEffect(() => {
     const now = localNow();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- browser-only value, set after mount
     setTradedAt(now);
     setMaxTradedAt(now);
   }, []);

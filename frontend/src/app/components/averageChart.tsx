@@ -41,6 +41,8 @@ export default function AverageChart({
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  // Axis end; updated when the window changes.
+  const [now, setNow] = useState(() => Date.now());
   const [isPending, startTransition] = useTransition();
 
   // Fetched on mount, independent of showForecast.
@@ -63,6 +65,7 @@ export default function AverageChart({
     setSelected(window.label);
     const until = new Date();
     const since = window.since?.(until);
+    setNow(until.getTime());
     startTransition(async () => {
       setPrices(await fetchPrices(since?.toISOString(), until.toISOString()));
     });
@@ -90,7 +93,6 @@ export default function AverageChart({
     }
   }
 
-  const now = Date.now();
   const axis = { start: windowStart(selected, new Date(now))?.getTime(), end: now };
 
   return (
