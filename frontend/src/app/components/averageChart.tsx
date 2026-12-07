@@ -147,7 +147,7 @@ export default function AverageChart({
           </button>
         </div>
       </div>
-      <div className="mb-2 flex flex-wrap items-baseline gap-x-1">
+      <div className="mb-2">
         <LastReading datetime={prices[prices.length - 1]?.datetime} />
         <CurrentPrice prices={prices} />
       </div>

@@ -36,7 +36,7 @@ export default function CurrentPrice({ prices }: { prices: PriceRow[] }) {
   const { average, changePercent, gapHours } = current;
   return (
     <p className="text-sm text-gray-500">
-      · Average: {average.toLocaleString("en-US")} Maple Points per 100M
+      Average:{average.toLocaleString("en-US")} Maple Points per 100M
       {changePercent !== null && (
         <span className={changePercent > 0 ? "text-green-600" : changePercent < 0 ? "text-red-600" : undefined}>
           {" "}
