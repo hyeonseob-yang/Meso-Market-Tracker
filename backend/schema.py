@@ -16,6 +16,8 @@ from database import (
     get_forecast_snapshots,
     get_latest_average,
     get_latest_prices,
+    get_news_posts,
+    get_news_scrape_status,
     get_prices,
     get_trades_for_user,
     insert_forecast_snapshot,
@@ -27,6 +29,8 @@ from models import (
     AlertSubscription,
     Forecast,
     ForecastSnapshotRecord,
+    NewsPost,
+    NewsScrapeStatus,
     PriceInput,
     PriceRecord,
     Trade,
@@ -139,6 +143,18 @@ class Query:
     def latest_prices(self, limit: int = 2) -> list[PriceRecord]:
         """Built for the staleness watchdog."""
         return get_latest_prices(limit)
+
+    @strawberry.field
+    def news_posts(self, since: str | None = None, until: str | None = None) -> list[NewsPost]:
+        """News Posts published in the range, or owning a Game Event that overlaps it."""
+        _parse_datetime_arg("since", since)
+        _parse_datetime_arg("until", until)
+        return get_news_posts(since, until)
+
+    @strawberry.field
+    def news_scrape_status(self) -> NewsScrapeStatus:
+        """Built for the watchdog."""
+        return get_news_scrape_status()
 
     @strawberry.field
     def forecast(self) -> Forecast | None:

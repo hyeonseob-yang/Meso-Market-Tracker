@@ -108,7 +108,7 @@ resource "aws_lambda_permission" "watchdog_health_eventbridge" {
 # only runs once a day, at :30 past midnight UTC. Runs 30 min after that.
 resource "aws_cloudwatch_event_rule" "watchdog_snapshot_schedule" {
   name                = "meso-market-watchdog-snapshot"
-  description         = "Runs the forecast-snapshot staleness check once a day at 01:00 UTC"
+  description         = "Runs the forecast-snapshot and news-scrape checks once a day at 01:00 UTC"
   schedule_expression = "cron(0 1 * * ? *)"
 }
 

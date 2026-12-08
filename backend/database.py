@@ -8,7 +8,20 @@ import psycopg2.errors
 from psycopg2.extras import Json
 from dotenv import load_dotenv
 
-from models import AlertSubscription, Forecast, ForecastSnapshotRecord, PriceInput, PriceRecord, Trade, TradeSide
+from models import (
+    AlertSubscription,
+    Forecast,
+    ForecastSnapshotRecord,
+    GameEvent,
+    GameEventKind,
+    NewsPost,
+    NewsScrapeStatus,
+    PriceInput,
+    PriceRecord,
+    Trade,
+    TradeSide,
+)
+from news import ParsedGameEvent
 from trades import build_trade
 
 logger = logging.getLogger(__name__)
@@ -18,6 +31,7 @@ _CREDENTIAL_PATTERN = re.compile(r"(password|passwd|pwd)=[^\s;]+", re.IGNORECASE
 
 def _sanitize(msg: str) -> str:
     return _CREDENTIAL_PATTERN.sub(r"\1=***", msg)
+
 
 load_dotenv()
 
@@ -598,3 +612,146 @@ def get_latest_average() -> tuple[int, str] | None:
         raise RuntimeError("Unable to fetch the latest Average right now.") from error
 
     return (row[0], row[1].isoformat()) if row else None
+
+
+def save_news_post(
+    id: int,
+    title: str,
+    category: str,
+    published_at: datetime,
+    url: str,
+    game_events: list[ParsedGameEvent],
+    game_event_count: int,
+) -> None:
+    """Stores a News Post and replaces the Game Events it owns. A Game Event an
+    earlier post already owns is skipped."""
+    post_sql = """INSERT INTO news_post(id, title, category, published_at, url, game_event_count)
+                  VALUES(%s, %s, %s, %s, %s, %s)
+                  ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, category = EXCLUDED.category,
+                      published_at = EXCLUDED.published_at, url = EXCLUDED.url,
+                      game_event_count = EXCLUDED.game_event_count, fetched_at = now()"""
+    event_sql = """INSERT INTO game_event(news_post_id, kind, name, start_at, end_at, start_approximate)
+                   VALUES(%s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (kind, name, start_at, end_at) DO NOTHING"""
+
+    try:
+        conn = _get_conn()
+        with conn.cursor() as cur:
+            cur.execute(post_sql, (id, title, category, published_at, url, game_event_count))
+            cur.execute("DELETE FROM game_event WHERE news_post_id = %s", (id,))
+            for event in game_events:
+                cur.execute(
+                    event_sql,
+                    (id, event.kind, event.name, event.start_at, event.end_at, event.start_approximate),
+                )
+        conn.commit()
+    except (Exception, psycopg2.DatabaseError) as error:
+        try:
+            conn.rollback()
+        except Exception:
+            pass
+        logger.error("save_news_post failed: %s", _sanitize(str(error)))
+        raise RuntimeError(f"Unable to save News Post {id}.") from error
+
+
+def get_news_post_ids() -> set[int]:
+    try:
+        conn = _get_conn()
+        with conn.cursor() as cur:
+            cur.execute("SELECT id FROM news_post")
+            return {row[0] for row in cur.fetchall()}
+    except (Exception, psycopg2.DatabaseError) as error:
+        logger.error("get_news_post_ids failed: %s", _sanitize(str(error)))
+        raise RuntimeError("Unable to fetch News Posts right now.") from error
+
+
+def get_maintenance_periods() -> list[tuple[datetime, datetime]]:
+    sql = "SELECT start_at, end_at FROM game_event WHERE kind = 'maintenance'"
+
+    try:
+        conn = _get_conn()
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            return [(row[0], row[1]) for row in cur.fetchall()]
+    except (Exception, psycopg2.DatabaseError) as error:
+        logger.error("get_maintenance_periods failed: %s", _sanitize(str(error)))
+        raise RuntimeError("Unable to fetch Maintenance Game Events right now.") from error
+
+
+def get_news_posts(since: str | None = None, until: str | None = None) -> list[NewsPost]:
+    """News Posts published in the range, or owning a Game Event that overlaps it."""
+    sql = """
+        SELECT p.id, p.title, p.category, p.published_at, p.url,
+               e.id, e.kind, e.name, e.start_at, e.end_at, e.start_approximate
+        FROM news_post p
+        LEFT JOIN game_event e ON e.news_post_id = p.id
+        WHERE (p.published_at >= COALESCE(%(since)s::timestamptz, '-infinity')
+               AND p.published_at <= COALESCE(%(until)s::timestamptz, 'infinity'))
+           OR EXISTS (
+               SELECT 1 FROM game_event o
+               WHERE o.news_post_id = p.id
+                 AND o.end_at >= COALESCE(%(since)s::timestamptz, '-infinity')
+                 AND o.start_at <= COALESCE(%(until)s::timestamptz, 'infinity'))
+        ORDER BY p.published_at, p.id, e.start_at, e.id
+    """
+
+    try:
+        conn = _get_conn()
+        with conn.cursor() as cur:
+            cur.execute(sql, {"since": since, "until": until})
+            rows = cur.fetchall()
+    except (Exception, psycopg2.DatabaseError) as error:
+        logger.error("get_news_posts failed: %s", _sanitize(str(error)))
+        raise RuntimeError("Unable to fetch News Posts right now.") from error
+
+    posts: dict[int, NewsPost] = {}
+    for row in rows:
+        post = posts.get(row[0])
+        if post is None:
+            post = posts[row[0]] = NewsPost(
+                id=row[0], title=row[1], category=row[2], published_at=row[3].isoformat(), url=row[4], game_events=[]
+            )
+        if row[5] is not None:
+            post.game_events.append(
+                GameEvent(
+                    id=row[5],
+                    kind=GameEventKind(row[6]),
+                    name=row[7],
+                    start_at=row[8].isoformat(),
+                    end_at=row[9].isoformat(),
+                    start_approximate=row[10],
+                )
+            )
+    return list(posts.values())
+
+
+def record_news_scrape_run(succeeded: bool, error: str | None) -> None:
+    try:
+        conn = _get_conn()
+        with conn.cursor() as cur:
+            cur.execute("INSERT INTO news_scrape_run(succeeded, error) VALUES(%s, %s)", (succeeded, error))
+        conn.commit()
+    except (Exception, psycopg2.DatabaseError) as db_error:
+        logger.error("record_news_scrape_run failed: %s", _sanitize(str(db_error)))
+        raise RuntimeError("Unable to record the news scrape run.") from db_error
+
+
+def get_news_scrape_status() -> NewsScrapeStatus:
+    sql = """
+        SELECT (SELECT max(ran_at) FROM news_scrape_run WHERE succeeded),
+               (SELECT max(published_at) FROM news_post WHERE category = 'sale' AND game_event_count > 0)
+    """
+
+    try:
+        conn = _get_conn()
+        with conn.cursor() as cur:
+            cur.execute(sql)
+            row = cur.fetchone()
+    except (Exception, psycopg2.DatabaseError) as error:
+        logger.error("get_news_scrape_status failed: %s", _sanitize(str(error)))
+        raise RuntimeError("Unable to fetch the news scrape status right now.") from error
+
+    return NewsScrapeStatus(
+        last_succeeded_at=row[0].isoformat() if row[0] else None,
+        latest_sale_post_at=row[1].isoformat() if row[1] else None,
+    )

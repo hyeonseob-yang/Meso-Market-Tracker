@@ -1,4 +1,4 @@
-# Both rules invoke the backend Lambda directly (not via API Gateway) - the
+# All rules invoke the backend Lambda directly (not via API Gateway) - the
 # Lambda Web Adapter forwards the invocation payload to app.py's
 # /internal/trigger route as a POST body. They share that route/secret
 # since the adapter only supports one pass-through path per function; the
@@ -48,4 +48,27 @@ resource "aws_lambda_permission" "forecast_snapshot_eventbridge" {
   function_name = aws_lambda_function.backend.function_name
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.forecast_snapshot_schedule.arn
+}
+
+resource "aws_cloudwatch_event_rule" "news_scrape_schedule" {
+  name                = "meso-market-news-scrape-daily"
+  description         = "Collects News Posts and Game Events from Nexon once a day, an hour after its usual 16:00 UTC posts"
+  schedule_expression = "cron(0 17 * * ? *)"
+}
+
+resource "aws_cloudwatch_event_target" "news_scrape" {
+  rule = aws_cloudwatch_event_rule.news_scrape_schedule.name
+  arn  = aws_lambda_function.backend.arn
+  input = jsonencode({
+    secret = var.internal_trigger_secret
+    action = "scrape_news"
+  })
+}
+
+resource "aws_lambda_permission" "news_scrape_eventbridge" {
+  statement_id  = "AllowNewsScrapeEventBridgeInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.backend.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.news_scrape_schedule.arn
 }

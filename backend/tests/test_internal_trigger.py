@@ -73,3 +73,10 @@ def test_snapshot_daily_action_is_a_quiet_noop_before_first_precompute(mock_cach
     response = post(client, {"secret": TEST_SECRET, "action": "snapshot_daily"})
     assert response.status_code == 200
     mock_insert.assert_not_called()
+
+
+@patch("app.scrape_and_record")
+def test_scrape_news_action_runs_the_scraper(mock_scrape, client):
+    response = post(client, {"secret": TEST_SECRET, "action": "scrape_news"})
+    assert response.status_code == 200
+    mock_scrape.assert_called_once_with()

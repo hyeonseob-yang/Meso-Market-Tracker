@@ -41,6 +41,10 @@ SNAPSHOT_AGE_ONE_DAY_MISSED = SNAPSHOT_CHECK_LAG_MINUTES + MINUTES_PER_DAY
 SNAPSHOT_AGE_TWO_DAYS_MISSED = SNAPSHOT_CHECK_LAG_MINUTES + 2 * MINUTES_PER_DAY
 SNAPSHOT_AGE_SIX_DAYS_MISSED = SNAPSHOT_CHECK_LAG_MINUTES + 6 * MINUTES_PER_DAY
 
+# The daily check at 01:00 UTC runs 8 hours after the 17:00 UTC scrape.
+NEWS_CHECK_LAG_MINUTES = 8 * handler.MINUTES_PER_HOUR
+NEWS_AGE_ONE_RUN_MISSED = NEWS_CHECK_LAG_MINUTES + MINUTES_PER_DAY
+
 
 def _rows(*ages_minutes):
     """Newest-first rows (matching the real latestPrices(limit: 2) query),
@@ -68,7 +72,21 @@ def _snapshots(age_minutes):
     return [{"createdAt": (now - timedelta(minutes=age_minutes)).isoformat()}]
 
 
-def _run(rows_or_none, forecast_age_minutes=30, snapshot_age_minutes=60, checks="prices", response=None):
+def _news_status(scrape_age_minutes=NEWS_CHECK_LAG_MINUTES, sale_post_age_days=1):
+    now = datetime.now(timezone.utc)
+    return {
+        "lastSucceededAt": (
+            None if scrape_age_minutes is None else (now - timedelta(minutes=scrape_age_minutes)).isoformat()
+        ),
+        "latestSalePostAt": (
+            None if sale_post_age_days is None else (now - timedelta(days=sale_post_age_days)).isoformat()
+        ),
+    }
+
+
+def _run(
+    rows_or_none, forecast_age_minutes=30, snapshot_age_minutes=60, checks="prices", response=None, news_status=None
+):
     """Mocks _post: the GraphQL call returns the given rows and forecast/
     snapshot staleness (None rows simulates an unreachable API); returns
     whatever text got sent to Discord. checks picks which of the two
@@ -88,6 +106,7 @@ def _run(rows_or_none, forecast_age_minutes=30, snapshot_age_minutes=60, checks=
                         "latestPrices": rows_or_none,
                         "forecast": _forecast(forecast_age_minutes),
                         "forecastSnapshots": _snapshots(snapshot_age_minutes),
+                        "newsScrapeStatus": news_status or _news_status(),
                     }
                 }
             ).encode()
@@ -245,6 +264,49 @@ def test_missing_snapshot_notifies():
     notifications = _run(_rows(30, 90), snapshot_age_minutes=None, checks="snapshot")
     assert len(notifications) == 1
     assert "no forecast snapshot has ever been archived" in notifications[0]
+
+
+def _run_news(news_status):
+    return _run(
+        _rows(30, 90), snapshot_age_minutes=SNAPSHOT_CHECK_LAG_MINUTES, checks="snapshot", news_status=news_status
+    )
+
+
+def test_healthy_news_scrape_sends_no_notification():
+    assert _run_news(_news_status()) == []
+
+
+def test_missed_news_scrape_notifies_every_day():
+    notifications = _run_news(_news_status(scrape_age_minutes=NEWS_AGE_ONE_RUN_MISSED))
+    assert notifications == ["Meso Market: the news scraper hasn't succeeded in 32 hours."]
+    notifications = _run_news(_news_status(scrape_age_minutes=NEWS_AGE_ONE_RUN_MISSED + 5 * MINUTES_PER_DAY))
+    assert notifications == ["Meso Market: the news scraper hasn't succeeded in 6.3 days."]
+
+
+def test_news_scrape_that_never_succeeded_notifies():
+    assert _run_news(_news_status(scrape_age_minutes=None)) == ["Meso Market: the news scraper has never succeeded."]
+
+
+def test_no_sale_post_with_game_events_for_too_long_notifies():
+    days = handler.NEWS_SALE_POST_STALE_AFTER_DAYS + 1
+    notifications = _run_news(_news_status(sale_post_age_days=days))
+    assert notifications == [
+        f"Meso Market: no sale News Post with Game Events in {days} days - has Nexon's post format changed?"
+    ]
+
+
+def test_sale_post_just_inside_the_limit_does_not_notify():
+    assert _run_news(_news_status(sale_post_age_days=handler.NEWS_SALE_POST_STALE_AFTER_DAYS - 1)) == []
+
+
+def test_no_sale_post_ever_notifies():
+    assert _run_news(_news_status(sale_post_age_days=None)) == [
+        "Meso Market: no sale News Post with Game Events has been collected yet."
+    ]
+
+
+def test_hourly_checks_skip_the_news_scrape():
+    assert _run(_rows(30, 90), news_status=_news_status(scrape_age_minutes=None)) == []
 
 
 def _price_rows(*averages):

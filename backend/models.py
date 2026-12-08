@@ -83,6 +83,39 @@ class TradeProfit:
     average_at: str
 
 
+@strawberry.enum
+class GameEventKind(Enum):
+    SALE = "sale"
+    EVENT = "event"
+    MAINTENANCE = "maintenance"
+
+
+@strawberry.type
+class GameEvent:
+    id: int
+    kind: GameEventKind
+    name: str
+    start_at: str
+    end_at: str
+    start_approximate: bool
+
+
+@strawberry.type
+class NewsPost:
+    id: int
+    title: str
+    category: str
+    published_at: str
+    url: str
+    game_events: list[GameEvent]  # only those it announced first
+
+
+@strawberry.type
+class NewsScrapeStatus:
+    last_succeeded_at: str | None
+    latest_sale_post_at: str | None  # newest sale News Post with any Game Event, repeats included
+
+
 @strawberry.type
 class ForecastSnapshotRecord:
     id: int

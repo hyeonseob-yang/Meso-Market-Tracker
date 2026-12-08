@@ -10,6 +10,7 @@ from database import (
     set_alert_subscription_notified,
     upsert_forecast_cache,
 )
+from news_scraper import scrape_and_record
 from schema import schema
 
 app = Flask(__name__)
@@ -30,7 +31,7 @@ app.add_url_rule(
 def internal_trigger():
     """Reached two ways: EventBridge invoking this Lambda directly (see
     infra/), or the public internet via API Gateway's $default route -
-    hence the secret check. Both scheduled triggers share this route since
+    hence the secret check. All scheduled triggers share this route since
     the Lambda Web Adapter only supports one pass-through path per function."""
     expected = os.environ.get("INTERNAL_TRIGGER_SECRET")
     body = request.get_json(silent=True) or {}
@@ -51,6 +52,8 @@ def internal_trigger():
         if cached is None:
             return "", 200  # nothing precomputed yet - quiet no-op, not an error
         insert_forecast_snapshot(cached.history_count, cached.points, cached.model, cached.model_params)
+    elif action == "scrape_news":
+        scrape_and_record()
     else:
         return "", 400
     return "", 200

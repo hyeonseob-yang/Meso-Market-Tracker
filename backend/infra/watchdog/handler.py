@@ -1,5 +1,5 @@
 """Health Alerts for the Tracker (stale Price Readings, Forecast, Archived
-Snapshot; repeated until resolved) plus users' Price Alerts. Stdlib only -
+Snapshot, news scrape; repeated until resolved) plus users' Price Alerts. Stdlib only -
 deployed as a plain zip rather than a container image."""
 
 import json
@@ -33,10 +33,13 @@ SNAPSHOT_STALE_AFTER_MINUTES = 1410
 SNAPSHOT_FIRST_ALERT_UNTIL_MINUTES = 1530
 MISSED_READING_GAP_MINUTES = 90
 SHOW_DAYS_AFTER_HOURS = 48
+NEWS_SCRAPE_STALE_AFTER_MINUTES = 25 * MINUTES_PER_HOUR
+# Sale News Posts normally come weekly; 9 days is the longest normal gap seen.
+NEWS_SALE_POST_STALE_AFTER_DAYS = 14
 
 QUERY = (
     '{"query": "{ latestPrices(limit: 2) { datetime average } forecast { updatedAt } '
-    'forecastSnapshots(limit: 1) { createdAt } }"}'
+    'forecastSnapshots(limit: 1) { createdAt } newsScrapeStatus { lastSucceededAt latestSalePostAt } }"}'
 )
 
 
@@ -139,6 +142,26 @@ def _check_snapshot(data: dict) -> None:
             _notify(f"Meso Market: still no forecast snapshot archived after {_duration(age)}.")
 
 
+def _check_news(data: dict) -> None:
+    """Checked once a day, so every check alerts for as long as the problem lasts."""
+    status = data["newsScrapeStatus"]
+    now = datetime.now(timezone.utc)
+
+    if status["lastSucceededAt"] is None:
+        _notify("Meso Market: the news scraper has never succeeded.")
+    else:
+        age = (now - datetime.fromisoformat(status["lastSucceededAt"])).total_seconds() / SECONDS_PER_MINUTE
+        if age >= NEWS_SCRAPE_STALE_AFTER_MINUTES:
+            _notify(f"Meso Market: the news scraper hasn't succeeded in {_duration(age)}.")
+
+    if status["latestSalePostAt"] is None:
+        _notify("Meso Market: no sale News Post with Game Events has been collected yet.")
+        return
+    days = (now - datetime.fromisoformat(status["latestSalePostAt"])).days
+    if days >= NEWS_SALE_POST_STALE_AFTER_DAYS:
+        _notify(f"Meso Market: no sale News Post with Game Events in {days} days - has Nexon's post format changed?")
+
+
 def _set_notified(subscription_id: int, notified: bool) -> None:
     _post(
         f"{ALERT_SUBSCRIPTIONS_URL}/{subscription_id}/notified",
@@ -206,7 +229,8 @@ def handler(event, context):
     `checks` value: "prices" at :10 (time-sensitive - Price Alerts should
     fire soon after the Average moves), "health" at :30 (forecast
     staleness, checked after precompute's own :10 run), "snapshot" once
-    daily at 01:00 (30 min after the daily archive job itself).
+    daily at 01:00 (30 min after the daily archive job itself; also checks
+    the 17:00 news scrape).
 
     Pings that run's external heartbeat check only when the run completes;
     the heartbeat service alerts if the pings stop."""
@@ -243,3 +267,4 @@ def _run_checks(event) -> None:
         _check_forecast(data)
     elif event.get("checks") == "snapshot":
         _check_snapshot(data)
+        _check_news(data)

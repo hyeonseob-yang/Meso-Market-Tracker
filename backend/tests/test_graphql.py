@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 import auth
 from app import app
-from models import PriceRecord, TradeSide
+from models import GameEvent, GameEventKind, NewsPost, NewsScrapeStatus, PriceRecord, TradeSide
 from trades import build_trade
 
 PRICES_QUERY = """
@@ -746,3 +746,70 @@ def test_my_trade_profit_is_null_without_any_average(mock_average, mock_trades, 
 def test_delete_trade_scopes_to_the_logged_in_user(mock_delete, client):
     _gql_as_user(client, DELETE_TRADE_MUTATION, {"id": 7}, sub="user-456")
     mock_delete.assert_called_once_with("user-456", 7)
+
+
+NEWS_POSTS_QUERY = """
+query NewsPosts($since: String, $until: String) {
+  newsPosts(since: $since, until: $until) {
+    id title category publishedAt url
+    gameEvents { kind name startAt endAt startApproximate }
+  }
+}
+"""
+
+BLACK_FRIDAY_POST = NewsPost(
+    id=47555,
+    title="Black Friday 2026!",
+    category="sale",
+    published_at="2026-11-22T16:00:00+00:00",
+    url="https://www.nexon.com/maplestory/news/sale/47555/black-friday-2026",
+    game_events=[
+        GameEvent(
+            id=1,
+            kind=GameEventKind.SALE,
+            name="Glowing and Bright Cubes",
+            start_at="2026-11-27T08:00:00+00:00",
+            end_at="2026-11-28T07:59:00+00:00",
+            start_approximate=False,
+        )
+    ],
+)
+
+
+@patch("schema.get_news_posts", return_value=[BLACK_FRIDAY_POST])
+def test_news_posts_query_is_public(mock_get, client):
+    variables = {"since": "2026-11-01T00:00:00+00:00", "until": "2026-12-01T00:00:00+00:00"}
+    response = client.post(
+        "/price",
+        data=json.dumps({"query": NEWS_POSTS_QUERY, "variables": variables}),
+        content_type="application/json",
+    )
+    body = json.loads(response.data)
+    [post] = body["data"]["newsPosts"]
+    assert post["gameEvents"][0] == {
+        "kind": "SALE",
+        "name": "Glowing and Bright Cubes",
+        "startAt": "2026-11-27T08:00:00+00:00",
+        "endAt": "2026-11-28T07:59:00+00:00",
+        "startApproximate": False,
+    }
+    mock_get.assert_called_once_with(variables["since"], variables["until"])
+
+
+@patch("schema.get_news_posts")
+def test_news_posts_query_rejects_a_bad_datetime(mock_get, client):
+    body = json.loads(gql(client, NEWS_POSTS_QUERY, {"since": "yesterday"}).data)
+    assert "Invalid since" in body["errors"][0]["message"]
+    mock_get.assert_not_called()
+
+
+@patch(
+    "schema.get_news_scrape_status",
+    return_value=NewsScrapeStatus(last_succeeded_at="2026-12-07T17:00:05+00:00", latest_sale_post_at=None),
+)
+def test_news_scrape_status_query(mock_status, client):
+    body = json.loads(gql(client, "{ newsScrapeStatus { lastSucceededAt latestSalePostAt } }").data)
+    assert body["data"]["newsScrapeStatus"] == {
+        "lastSucceededAt": "2026-12-07T17:00:05+00:00",
+        "latestSalePostAt": None,
+    }
