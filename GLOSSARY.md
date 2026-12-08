@@ -64,6 +64,16 @@ _Avoid_: daily backup
 **Saved Snapshot**:
 A Forecast Snapshot taken manually by a logged-in user; always owned, and visible only to that user.
 
+## News
+
+**News Post**:
+A post on Nexon's official MapleStory news page, kept for when it was published and any Game Events it announces.
+_Avoid_: article, announcement, notice
+
+**Game Event**:
+A dated period announced in a News Post, of one kind: a Sale (Cash Shop items discounted or offered), an Event (in-game) or a Maintenance (game servers down).
+_Avoid_: event (on its own), period, promotion
+
 ## Trading
 
 **Trade**:
