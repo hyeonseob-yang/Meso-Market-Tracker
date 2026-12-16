@@ -20,7 +20,7 @@ import { Line } from "react-chartjs-2";
 import { fetchPrices } from "../actions";
 import { fetchForecast, saveForecastSnapshot, type Forecast } from "../forecastActions";
 import { buildChartData, buildChartOptions, computeSpanDays, type PriceRow } from "./chartConfig";
-import { DEFAULT_WINDOW_LABEL, WINDOWS, windowStart, type WindowLabel } from "./chartWindows";
+import { axisEnd, DEFAULT_WINDOW_LABEL, WINDOWS, windowStart, type WindowLabel } from "./chartWindows";
 import CurrentPrice from "./currentPrice";
 import LastReading from "./lastReading";
 
@@ -41,7 +41,7 @@ export default function AverageChart({
   const [isSaving, setIsSaving] = useState(false);
   const [justSaved, setJustSaved] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  // Axis end; updated when the window changes.
+  // Time the axis is placed around; updated when the window changes.
   const [now, setNow] = useState(() => Date.now());
   const [isPending, startTransition] = useTransition();
 
@@ -93,7 +93,10 @@ export default function AverageChart({
     }
   }
 
-  const axis = { start: windowStart(selected, new Date(now))?.getTime(), end: now };
+  const axis = {
+    start: windowStart(selected, new Date(now))?.getTime(),
+    end: axisEnd(selected, new Date(now), visiblePoints),
+  };
 
   return (
     <div className="flex h-full flex-col">
