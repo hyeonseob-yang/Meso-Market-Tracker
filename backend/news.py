@@ -32,6 +32,8 @@ _DATE_OR_TIME = re.compile(rf"{_MONTH}\s+\d{{1,2}}|{_TIME}", re.IGNORECASE)
 _LEADING_TAGS = re.compile(r"^(?:\s*\[[^\]]*\])+\s*")
 _HEADING_TAG = re.compile(r"h[1-6]")
 _BLOCK_TAGS = {"p", "div", "li", "ul", "ol", "br", "tr", "td", "table", "hr", "section"}
+# Kept lowercase in an Event Group's name, except as its first word.
+_MINOR_WORDS = {"a", "an", "and", "at", "by", "for", "in", "of", "on", "or", "the", "to", "vs"}
 
 
 @dataclass(frozen=True)
@@ -159,8 +161,11 @@ def _name(headings: list[str], title: str) -> str:
 
 
 def _group_name(heading: str) -> str:
-    """All-caps headings ("BURNING EVENTS") become "Burning Events"; others are kept as written."""
-    return string.capwords(heading) if heading.isupper() else heading
+    """All-caps headings ("NIGHT OF PHANTASMS EVENTS") become "Night of Phantasms Events"; others are kept as written."""
+    if not heading.isupper():
+        return heading
+    words = string.capwords(heading).split(" ")
+    return " ".join([words[0]] + [w.lower() if w.lower() in _MINOR_WORDS else w for w in words[1:]])
 
 
 class _BlockParser(HTMLParser):

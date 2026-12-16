@@ -115,6 +115,15 @@ def test_events_under_an_h1_section_belong_to_its_event_group():
     ]
 
 
+def test_all_caps_event_group_names_keep_minor_words_lowercase():
+    body = (
+        "<h1>THE NIGHT OF PHANTASMS EVENTS</h1><h2>Phantom Parade</h2>"
+        "<p>November 11, 2026 (after maintenance) - February 9, 2027 11:59 PM UTC</p>"
+    )
+    [event] = parse_game_events(post(body, "update", live_date="2026-11-10T16:00:00Z"))
+    assert event.event_group == "The Night of Phantasms Events"
+
+
 def test_an_event_group_heading_is_not_stored_as_a_game_event():
     events = parse_game_events(post(PATCH_NOTES_SECTIONS, "update", live_date="2026-11-10T16:00:00Z"))
     assert "BURNING EVENTS" not in [event.name for event in events]
