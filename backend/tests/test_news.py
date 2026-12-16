@@ -85,7 +85,57 @@ def test_patch_notes_event_after_maintenance_starts_approximately_that_day():
         utc(2026, 12, 8, 23, 59),
         start_approximate=True,
         after_maintenance_window=(utc(2026, 11, 18), utc(2026, 11, 19)),
+        event_group="Seasonal Event: Thanksgiving",
     )
+
+
+PATCH_NOTES_SECTIONS = """
+<h1>BURNING EVENTS</h1>
+<p>November 11, 2026 (after maintenance) - February 9, 2027 11:59 PM UTC</p>
+<h2>Hyper Burning MAX</h2>
+<p>November 11, 2026 (after maintenance) - February 9, 2027 11:59 PM UTC</p>
+<h2>Hyper Blink</h2>
+<p>November 12, 2026 12:00 AM UTC - February 9, 2027 11:59 PM UTC</p>
+<h1>OTHER EVENTS</h1>
+<h2>Luxe Sauna</h2>
+<p>November 11, 2026 (after maintenance) - June 8, 2027 11:59 PM UTC</p>
+<h1>MapleStory x Demon Slayer Collaboration</h1>
+<h2>Tanjiro's Journal</h2>
+<p>November 11, 2026 (after maintenance) - February 9, 2027 11:59 PM UTC</p>
+"""
+
+
+def test_events_under_an_h1_section_belong_to_its_event_group():
+    events = parse_game_events(post(PATCH_NOTES_SECTIONS, "update", live_date="2026-11-10T16:00:00Z"))
+    assert [(event.event_group, event.name) for event in events] == [
+        ("Burning Events", "Hyper Burning MAX"),
+        ("Burning Events", "Hyper Blink"),
+        ("Other Events", "Luxe Sauna"),
+        ("MapleStory x Demon Slayer Collaboration", "Tanjiro's Journal"),
+    ]
+
+
+def test_an_event_group_heading_is_not_stored_as_a_game_event():
+    events = parse_game_events(post(PATCH_NOTES_SECTIONS, "update", live_date="2026-11-10T16:00:00Z"))
+    assert "BURNING EVENTS" not in [event.name for event in events]
+
+
+def test_an_h1_with_its_own_date_and_no_sections_is_an_ungrouped_event():
+    body = "<h1>Miracle Time - Shoes</h1><p>PST (UTC -8): Friday, January 30, 2026 4:00 PM - Saturday, January 31, 2026 3:59 PM</p>"
+    [event] = parse_game_events(post(body, "events", live_date="2026-01-26T16:00:00Z"))
+    assert (event.name, event.event_group) == ("Miracle Time - Shoes", None)
+
+
+def test_events_in_posts_without_h1_sections_are_ungrouped():
+    body = "<h3>Winter Countdown Event</h3><p>UTC: Wednesday, December 2 12:00 AM - Tuesday, December 29 11:59 PM</p>"
+    [event] = parse_game_events(post(body, "events"))
+    assert event.event_group is None
+
+
+def test_sales_are_never_grouped():
+    body = "<h1>BLACK FRIDAY</h1>" + SALE_UTC.replace("h1", "h2")
+    [event] = parse_game_events(post(body))
+    assert (event.name, event.event_group) == ("Glowing and Bright Cubes", None)
 
 
 def test_after_maintenance_window_is_the_local_day():

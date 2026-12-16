@@ -98,6 +98,15 @@ class GameEvent:
     start_at: str
     end_at: str
     start_approximate: bool
+    event_group_id: int | None
+
+
+@strawberry.type
+class EventGroup:
+    id: int
+    name: str
+    start_at: str  # earliest start of its Game Events
+    end_at: str  # latest end of its Game Events
 
 
 @strawberry.type
@@ -108,6 +117,7 @@ class NewsPost:
     published_at: str
     url: str
     game_events: list[GameEvent]  # only those it announced first
+    event_groups: list[EventGroup]  # only those with any of its game_events
 
 
 @strawberry.type

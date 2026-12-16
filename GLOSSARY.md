@@ -71,8 +71,12 @@ A post on Nexon's official MapleStory news page, kept for when it was published 
 _Avoid_: article, announcement, notice
 
 **Game Event**:
-A dated period announced in a News Post, of one kind: a Sale (Cash Shop items discounted or offered), an Event (in-game) or a Maintenance (game servers down). When later News Posts repeat it, it is still one Game Event, announced by the first.
+A dated period announced in a News Post, of one kind: a Sale (Cash Shop items discounted or offered), an Event (in-game) or a Maintenance (game servers down). When later News Posts repeat it, it is still one Game Event, announced by the first; a repeat whose name only adds a trailing "Event" is the same Game Event, keeping the first name.
 _Avoid_: event (on its own), period, promotion
+
+**Event Group**:
+The Events under one top-level section of a News Post, such as "Burning Events" or "Other Events" in patch notes. Its period runs from its earliest Event's start to its latest Event's end. The section heading itself is never a Game Event. Events in posts without such sections belong to no Event Group.
+_Avoid_: section, category, event series
 
 ## Trading
 

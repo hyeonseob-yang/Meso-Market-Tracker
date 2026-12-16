@@ -12,6 +12,7 @@ from models import (
     AlertSubscription,
     Forecast,
     ForecastSnapshotRecord,
+    EventGroup,
     GameEvent,
     GameEventKind,
     NewsPost,
@@ -623,26 +624,40 @@ def save_news_post(
     game_events: list[ParsedGameEvent],
     game_event_count: int,
 ) -> None:
-    """Stores a News Post and replaces the Game Events it owns. A Game Event an
-    earlier post already owns is skipped."""
+    """Stores a News Post and replaces the Game Events and Event Groups it owns.
+    A Game Event an earlier post already owns is skipped."""
     post_sql = """INSERT INTO news_post(id, title, category, published_at, url, game_event_count)
                   VALUES(%s, %s, %s, %s, %s, %s)
                   ON CONFLICT (id) DO UPDATE SET title = EXCLUDED.title, category = EXCLUDED.category,
                       published_at = EXCLUDED.published_at, url = EXCLUDED.url,
                       game_event_count = EXCLUDED.game_event_count, fetched_at = now()"""
-    event_sql = """INSERT INTO game_event(news_post_id, kind, name, start_at, end_at, start_approximate)
-                   VALUES(%s, %s, %s, %s, %s, %s)
-                   ON CONFLICT (kind, name, start_at, end_at) DO NOTHING"""
+    group_sql = "INSERT INTO event_group(news_post_id, name) VALUES(%s, %s) RETURNING id"
+    event_sql = """INSERT INTO game_event(news_post_id, kind, name, start_at, end_at, start_approximate, event_group_id)
+                   VALUES(%s, %s, %s, %s, %s, %s, %s)
+                   ON CONFLICT (kind, identity_name, start_at, end_at) DO NOTHING"""
 
     try:
         conn = _get_conn()
         with conn.cursor() as cur:
             cur.execute(post_sql, (id, title, category, published_at, url, game_event_count))
             cur.execute("DELETE FROM game_event WHERE news_post_id = %s", (id,))
+            cur.execute("DELETE FROM event_group WHERE news_post_id = %s", (id,))
+            group_ids: dict[str, int] = {}
             for event in game_events:
+                if event.event_group is not None and event.event_group not in group_ids:
+                    cur.execute(group_sql, (id, event.event_group))
+                    group_ids[event.event_group] = cur.fetchone()[0]
                 cur.execute(
                     event_sql,
-                    (id, event.kind, event.name, event.start_at, event.end_at, event.start_approximate),
+                    (
+                        id,
+                        event.kind,
+                        event.name,
+                        event.start_at,
+                        event.end_at,
+                        event.start_approximate,
+                        group_ids.get(event.event_group),
+                    ),
                 )
         conn.commit()
     except (Exception, psycopg2.DatabaseError) as error:
@@ -682,9 +697,10 @@ def get_news_posts(since: str | None = None, until: str | None = None) -> list[N
     """News Posts published in the range, or owning a Game Event that overlaps it."""
     sql = """
         SELECT p.id, p.title, p.category, p.published_at, p.url,
-               e.id, e.kind, e.name, e.start_at, e.end_at, e.start_approximate
+               e.id, e.kind, e.name, e.start_at, e.end_at, e.start_approximate, g.id, g.name
         FROM news_post p
         LEFT JOIN game_event e ON e.news_post_id = p.id
+        LEFT JOIN event_group g ON g.id = e.event_group_id
         WHERE (p.published_at >= COALESCE(%(since)s::timestamptz, '-infinity')
                AND p.published_at <= COALESCE(%(until)s::timestamptz, 'infinity'))
            OR EXISTS (
@@ -705,12 +721,21 @@ def get_news_posts(since: str | None = None, until: str | None = None) -> list[N
         raise RuntimeError("Unable to fetch News Posts right now.") from error
 
     posts: dict[int, NewsPost] = {}
+    # Event Group id -> (name, earliest start, latest end), for each post
+    group_periods: dict[int, dict[int, tuple[str, datetime, datetime]]] = {}
     for row in rows:
         post = posts.get(row[0])
         if post is None:
             post = posts[row[0]] = NewsPost(
-                id=row[0], title=row[1], category=row[2], published_at=row[3].isoformat(), url=row[4], game_events=[]
+                id=row[0],
+                title=row[1],
+                category=row[2],
+                published_at=row[3].isoformat(),
+                url=row[4],
+                game_events=[],
+                event_groups=[],
             )
+            group_periods[row[0]] = {}
         if row[5] is not None:
             post.game_events.append(
                 GameEvent(
@@ -720,8 +745,19 @@ def get_news_posts(since: str | None = None, until: str | None = None) -> list[N
                     start_at=row[8].isoformat(),
                     end_at=row[9].isoformat(),
                     start_approximate=row[10],
+                    event_group_id=row[11],
                 )
             )
+        if row[11] is not None:
+            periods = group_periods[row[0]]
+            _, start, end = periods.get(row[11], (row[12], row[8], row[9]))
+            periods[row[11]] = (row[12], min(start, row[8]), max(end, row[9]))
+
+    for post_id, periods in group_periods.items():
+        posts[post_id].event_groups = [
+            EventGroup(id=group_id, name=name, start_at=start.isoformat(), end_at=end.isoformat())
+            for group_id, (name, start, end) in periods.items()
+        ]
     return list(posts.values())
 
 

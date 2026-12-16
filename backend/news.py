@@ -2,6 +2,7 @@
 
 import html
 import re
+import string
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta, timezone
 from html.parser import HTMLParser
@@ -42,6 +43,7 @@ class ParsedGameEvent:
     start_approximate: bool = False
     # Set when the post says the event starts "after maintenance": the local day, in UTC.
     after_maintenance_window: tuple[datetime, datetime] | None = None
+    event_group: str | None = None
 
 
 def clean_title(title: str) -> str:
@@ -54,11 +56,18 @@ def parse_game_events(post: dict) -> list[ParsedGameEvent]:
         return []
     published = datetime.fromisoformat(post["liveDate"].replace("Z", "+00:00")).date()
 
-    events: list[ParsedGameEvent] = []
+    # (event, its h1 section, whether a lower heading came between them)
+    candidates: list[tuple[ParsedGameEvent, str | None, bool]] = []
     headings: list[str] = []
+    section: str | None = None
+    in_subsection = False
     last_date: str | None = None
-    for is_heading, text in _blocks(post["body"]):
-        if is_heading:
+    for level, text in _blocks(post["body"]):
+        if level == 1:
+            section, in_subsection = text, False
+        elif level > 1:
+            in_subsection = True
+        if level:
             headings.append(text)
             continue
         if _DATE_ONLY_LINE.match(text):
@@ -74,7 +83,16 @@ def parse_game_events(post: dict) -> list[ParsedGameEvent]:
         if start_date_text is None:
             continue
         name = clean_title(post["name"]) if kind == "maintenance" else _name(headings, post["name"])
-        event = _event(kind, name, match, start_date_text, offset, published)
+        candidates.append((_event(kind, name, match, start_date_text, offset, published), section, in_subsection))
+
+    # An h1 section with Events under lower headings is an Event Group; its own date line is not an Event.
+    group_sections = {s for _, s, sub in candidates if kind == "event" and s is not None and sub}
+    events: list[ParsedGameEvent] = []
+    for event, s, sub in candidates:
+        if s in group_sections:
+            if not sub:
+                continue
+            event = replace(event, event_group=_group_name(s))
         if event not in events:
             events.append(event)
     return events
@@ -140,37 +158,42 @@ def _name(headings: list[str], title: str) -> str:
     return clean_title(title)
 
 
+def _group_name(heading: str) -> str:
+    """All-caps headings ("BURNING EVENTS") become "Burning Events"; others are kept as written."""
+    return string.capwords(heading) if heading.isupper() else heading
+
+
 class _BlockParser(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.blocks: list[tuple[bool, str]] = []
+        self.blocks: list[tuple[int, str]] = []
         self._text: list[str] = []
-        self._heading_depth = 0
+        self._heading_levels: list[int] = []
 
     def flush(self):
         text = re.sub(r"\s+", " ", html.unescape("".join(self._text))).strip()
         self._text = []
         if text:
-            self.blocks.append((self._heading_depth > 0, text))
+            self.blocks.append((self._heading_levels[-1] if self._heading_levels else 0, text))
 
     def handle_starttag(self, tag, attrs):
         if tag in _BLOCK_TAGS or _HEADING_TAG.fullmatch(tag):
             self.flush()
         if _HEADING_TAG.fullmatch(tag):
-            self._heading_depth += 1
+            self._heading_levels.append(int(tag[1]))
 
     def handle_endtag(self, tag):
         if tag in _BLOCK_TAGS or _HEADING_TAG.fullmatch(tag):
             self.flush()
-        if _HEADING_TAG.fullmatch(tag):
-            self._heading_depth = max(0, self._heading_depth - 1)
+        if _HEADING_TAG.fullmatch(tag) and self._heading_levels:
+            self._heading_levels.pop()
 
     def handle_data(self, data):
         self._text.append(data)
 
 
-def _blocks(body: str) -> list[tuple[bool, str]]:
-    """The body's text as (is_heading, text) blocks, split at block tags and line breaks."""
+def _blocks(body: str) -> list[tuple[int, str]]:
+    """The body's text as (heading level, text) blocks, split at block tags and line breaks; level 0 is not a heading."""
     parser = _BlockParser()
     parser.feed(body)
     parser.close()

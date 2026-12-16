@@ -9,7 +9,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 
 import auth
 from app import app
-from models import GameEvent, GameEventKind, NewsPost, NewsScrapeStatus, PriceRecord, TradeSide
+from models import EventGroup, GameEvent, GameEventKind, NewsPost, NewsScrapeStatus, PriceRecord, TradeSide
 from trades import build_trade
 
 PRICES_QUERY = """
@@ -752,7 +752,8 @@ NEWS_POSTS_QUERY = """
 query NewsPosts($since: String, $until: String) {
   newsPosts(since: $since, until: $until) {
     id title category publishedAt url
-    gameEvents { kind name startAt endAt startApproximate }
+    gameEvents { kind name startAt endAt startApproximate eventGroupId }
+    eventGroups { id name startAt endAt }
   }
 }
 """
@@ -771,7 +772,31 @@ BLACK_FRIDAY_POST = NewsPost(
             start_at="2026-11-27T08:00:00+00:00",
             end_at="2026-11-28T07:59:00+00:00",
             start_approximate=False,
+            event_group_id=None,
         )
+    ],
+    event_groups=[],
+)
+
+PATCH_NOTES_POST = NewsPost(
+    id=47132,
+    title="v.272 - Maplayer One Patch Notes",
+    category="update",
+    published_at="2026-11-10T15:30:00+00:00",
+    url="https://www.nexon.com/maplestory/news/update/47132/v-272-maplayer-one-patch-notes",
+    game_events=[
+        GameEvent(
+            id=2,
+            kind=GameEventKind.EVENT,
+            name="Hyper Burning MAX",
+            start_at="2026-11-11T00:00:00+00:00",
+            end_at="2027-02-09T23:59:00+00:00",
+            start_approximate=True,
+            event_group_id=5,
+        )
+    ],
+    event_groups=[
+        EventGroup(id=5, name="Burning Events", start_at="2026-11-11T00:00:00+00:00", end_at="2027-02-09T23:59:00+00:00")
     ],
 )
 
@@ -792,8 +817,19 @@ def test_news_posts_query_is_public(mock_get, client):
         "startAt": "2026-11-27T08:00:00+00:00",
         "endAt": "2026-11-28T07:59:00+00:00",
         "startApproximate": False,
+        "eventGroupId": None,
     }
     mock_get.assert_called_once_with(variables["since"], variables["until"])
+
+
+@patch("schema.get_news_posts", return_value=[PATCH_NOTES_POST])
+def test_news_posts_query_exposes_event_groups(mock_get, client):
+    body = json.loads(gql(client, NEWS_POSTS_QUERY).data)
+    [post] = body["data"]["newsPosts"]
+    assert post["gameEvents"][0]["eventGroupId"] == 5
+    assert post["eventGroups"] == [
+        {"id": 5, "name": "Burning Events", "startAt": "2026-11-11T00:00:00+00:00", "endAt": "2027-02-09T23:59:00+00:00"}
+    ]
 
 
 @patch("schema.get_news_posts")
