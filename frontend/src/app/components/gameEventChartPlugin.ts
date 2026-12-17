@@ -2,8 +2,8 @@ import type { ChartType, Plugin } from "chart.js";
 
 import type { Period } from "./gameEventLanes";
 
-// The price chart's plotting area: px from the canvas's top-left corner, and the x-axis range in ms.
-export type ChartLayout = { left: number; width: number; bottom: number; min: number; max: number };
+// The price chart's plotting area: px from the canvas's left edge, and the x-axis range in ms.
+export type ChartLayout = { left: number; width: number; min: number; max: number };
 
 export type GameEventPluginOptions = {
   maintenances?: Period[];
@@ -27,8 +27,7 @@ export const gameEventPlugin: Plugin<"line", GameEventPluginOptions> = {
   id: "gameEvents",
   afterLayout(chart, _args, options) {
     const x = chart.scales.x;
-    const { left, width, bottom } = chart.chartArea;
-    options.onLayout?.({ left, width, bottom, min: x.min, max: x.max });
+    options.onLayout?.({ left: chart.chartArea.left, width: chart.chartArea.width, min: x.min, max: x.max });
   },
   beforeDatasetsDraw(chart, _args, options) {
     const { ctx, chartArea } = chart;

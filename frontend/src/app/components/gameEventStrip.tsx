@@ -20,27 +20,11 @@ const TOOLTIP_GAP_PX = 4;
 // x/y: the bar's top-left corner, in px from the strip's top-left corner.
 type ActiveBar = { bar: Bar; x: number; y: number };
 
-export default function GameEventStrip({
-  posts,
-  layout,
-  onHeight,
-}: {
-  posts: NewsPost[];
-  layout: ChartLayout;
-  onHeight: (height: number) => void;
-}) {
+export default function GameEventStrip({ posts, layout }: { posts: NewsPost[]; layout: ChartLayout }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const lastPointerType = useRef("mouse");
   const [active, setActive] = useState<ActiveBar | null>(null);
   const [showAll, setShowAll] = useState(false);
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const observer = new ResizeObserver(() => onHeight(container.offsetHeight));
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, [onHeight]);
 
   useEffect(() => {
     if (!active) return;
@@ -72,7 +56,8 @@ export default function GameEventStrip({
   return (
     <div
       ref={containerRef}
-      className="relative pt-1"
+      className="relative mt-2"
+      style={{ marginLeft: layout.left, width: layout.width }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setActive(null);
       }}

@@ -30,10 +30,6 @@ import LastReading from "./lastReading";
 
 ChartJS.register(Colors, LinearScale, PointElement, LineElement, TimeScale, Title, Tooltip, Legend, Filler);
 
-const PLOT_MIN_HEIGHT_PX = 256;
-// Chart.js's default tick mark length.
-const DEFAULT_TICK_LENGTH_PX = 8;
-
 export default function AverageChart({
   initialPrices,
   initialNewsPosts,
@@ -47,7 +43,6 @@ export default function AverageChart({
   const [prices, setPrices] = useState(initialPrices);
   const [newsPosts, setNewsPosts] = useState(initialNewsPosts);
   const [layout, setLayout] = useState<ChartLayout | null>(null);
-  const [stripHeight, setStripHeight] = useState(0);
   const [showForecast, setShowForecast] = useState(false);
   const [forecast, setForecast] = useState<Forecast | null>(null);
   const [forecastLoading, setForecastLoading] = useState(true);
@@ -77,12 +72,7 @@ export default function AverageChart({
   // Keeps the previous object when nothing moved, so the chart's own update doesn't loop.
   const handleLayout = useCallback((next: ChartLayout) => {
     setLayout((prev) =>
-      prev &&
-      prev.left === next.left &&
-      prev.width === next.width &&
-      prev.bottom === next.bottom &&
-      prev.min === next.min &&
-      prev.max === next.max
+      prev && prev.left === next.left && prev.width === next.width && prev.min === next.min && prev.max === next.max
         ? prev
         : next,
     );
@@ -128,14 +118,8 @@ export default function AverageChart({
 
   const axis = { start: windowStart(selected, new Date(now))?.getTime(), end: now };
   const options = buildChartOptions(computeSpanDays(axis, prices, visiblePoints), axis);
-  // Longer tick marks push the date labels down to make room for the Game Event strip,
-  // and run through it as grid lines.
   const chartOptions = {
     ...options,
-    scales: {
-      ...options.scales,
-      x: { ...options.scales.x, grid: { tickLength: stripHeight + DEFAULT_TICK_LENGTH_PX } },
-    },
     plugins: {
       ...options.plugins,
       gameEvents: { maintenances: maintenancePeriods(newsPosts), onLayout: handleLayout },
@@ -198,15 +182,10 @@ export default function AverageChart({
         <LastReading datetime={prices[prices.length - 1]?.datetime} />
         <CurrentPrice prices={prices} />
       </div>
-      {/* Chart.js caps the x-axis, which holds the strip, at half the chart's height. */}
-      <div className="relative flex-1" style={{ minHeight: PLOT_MIN_HEIGHT_PX + 2 * stripHeight }}>
+      <div className="relative min-h-64 flex-1">
         <Line options={chartOptions} data={buildChartData(prices, visiblePoints)} plugins={[gameEventPlugin]} />
-        {layout && (
-          <div className="absolute" style={{ top: layout.bottom, left: layout.left, width: layout.width }}>
-            <GameEventStrip posts={newsPosts} layout={layout} onHeight={setStripHeight} />
-          </div>
-        )}
       </div>
+      {layout && <GameEventStrip posts={newsPosts} layout={layout} />}
       {showForecast && forecastLoading && <p className="mt-2 text-xs text-gray-500">Loading forecast…</p>}
       {showForecast && forecast && <p className="mt-2 text-xs text-gray-500">Model: {forecast.model}</p>}
     </div>
