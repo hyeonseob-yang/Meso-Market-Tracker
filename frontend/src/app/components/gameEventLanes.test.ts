@@ -121,6 +121,25 @@ describe("buildLanes", () => {
     expect(keys("sale")).not.toContain("event-6");
   });
 
+  it("with markers, places each one at its Game Event's start and leaves out those starting outside the axis", () => {
+    const markerLanes = buildLanes([post], min, max, DAY);
+    const [[sale]] = markerLanes[0].rows;
+    expect(markerLanes[0].rows.flat().map((b) => b.key)).toEqual(["event-1"]);
+    expect([sale.left, sale.right]).toEqual([sale.start, sale.start + DAY]);
+    expect(buildLanes([post], Date.parse("2026-11-06T00:00:00Z"), max, DAY)[0].rows).toEqual([]);
+  });
+
+  it("stacks markers only when their starts are closer than a marker's width", () => {
+    const sales = (starts: string[]): NewsPost => ({
+      ...post,
+      gameEvents: starts.map((start, i) => event(i, "SALE", start, "2026-11-30T00:00:00Z")),
+      eventGroups: [],
+    });
+    const rowCount = (starts: string[]) => buildLanes([sales(starts)], min, max, DAY)[0].rows.length;
+    expect(rowCount(["2026-11-05T00:00:00Z", "2026-11-05T12:00:00Z"])).toBe(2);
+    expect(rowCount(["2026-11-05T00:00:00Z", "2026-11-07T00:00:00Z"])).toBe(1);
+  });
+
   it("gives an Event Group its Events, and an approximate start when its earliest Event's is", () => {
     const [group] = lanes[1].rows[0];
     expect(group.events.map((e) => e.id)).toEqual([2, 3]);

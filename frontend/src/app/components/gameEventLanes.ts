@@ -62,9 +62,15 @@ export function stackRows(bars: Bar[]): Bar[][] {
   return rows;
 }
 
-export function buildLanes(posts: NewsPost[], min: number, max: number): Lane[] {
+// With markerMs, each Game Event is a marker that wide at its start instead of a bar over its
+// period, and those starting outside the axis are left out.
+export function buildLanes(posts: NewsPost[], min: number, max: number, markerMs?: number): Lane[] {
   const bars: Bar[] = [];
   const add = (bar: Omit<Bar, "left" | "right">) => {
+    if (markerMs !== undefined) {
+      if (bar.start >= min && bar.start <= max) bars.push({ ...bar, left: bar.start, right: bar.start + markerMs });
+      return;
+    }
     const clipped = clipToAxis(bar, min, max);
     if (clipped) bars.push(clipped);
   };

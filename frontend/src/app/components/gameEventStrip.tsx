@@ -13,6 +13,8 @@ const BAR_COLORS: Record<BarKind, string> = {
 };
 const KIND_LABELS: Record<BarKind, string> = { sale: "Sale", eventGroup: "Event Group", event: "Event" };
 const MIN_BAR_PX = 3;
+const MARKER_PX = 10;
+const MARKER_GAP_PX = 2;
 const COLLAPSED_ROWS_PER_LANE = 3;
 const TOOLTIP_WIDTH_PX = 256;
 const TOOLTIP_GAP_PX = 4;
@@ -25,6 +27,8 @@ export default function GameEventStrip({ posts, layout }: { posts: NewsPost[]; l
   const lastPointerType = useRef("mouse");
   const [active, setActive] = useState<ActiveBar | null>(null);
   const [showAll, setShowAll] = useState(false);
+  // Off: a small marker at each Game Event's start. On: a named bar over its whole period.
+  const [showPeriods, setShowPeriods] = useState(false);
 
   useEffect(() => {
     if (!active) return;
@@ -50,7 +54,9 @@ export default function GameEventStrip({ posts, layout }: { posts: NewsPost[]; l
   }
 
   const span = layout.max - layout.min;
-  const lanes = buildLanes(posts, layout.min, layout.max);
+  const markerMs = ((MARKER_PX + MARKER_GAP_PX) / layout.width) * span;
+  const lanes = buildLanes(posts, layout.min, layout.max, showPeriods ? undefined : markerMs);
+  const rowHeight = showPeriods ? "h-4" : "h-2.5";
   const canCollapse = lanes.some((lane) => lane.rows.length > COLLAPSED_ROWS_PER_LANE);
 
   return (
@@ -72,23 +78,36 @@ export default function GameEventStrip({ posts, layout }: { posts: NewsPost[]; l
               {lane.label}
               {hiddenBars > 0 && <span className="normal-case tracking-normal"> (+{hiddenBars} more)</span>}
             </div>
-            {rows.length === 0 && <div className="h-4" />}
+            {rows.length === 0 && <div className={rowHeight} />}
             {rows.map((row, i) => (
-              <div key={i} className="relative mb-0.5 h-4">
+              <div key={i} className={`relative mb-0.5 ${rowHeight}`}>
                 {row.map((bar) => (
                   <a
                     key={bar.key}
                     href={bar.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className={`absolute top-0 h-4 overflow-hidden whitespace-nowrap px-1 text-[10px] leading-4 text-white hover:brightness-110 ${
-                      BAR_COLORS[bar.kind]
-                    } ${bar.start < layout.min ? "" : "rounded-l"} ${bar.end > layout.max ? "" : "rounded-r"}`}
-                    style={{
-                      left: `${((bar.left - layout.min) / span) * 100}%`,
-                      width: `${((bar.right - bar.left) / span) * 100}%`,
-                      minWidth: MIN_BAR_PX,
-                    }}
+                    aria-label={showPeriods ? undefined : bar.name}
+                    className={
+                      showPeriods
+                        ? `absolute top-0 h-4 overflow-hidden whitespace-nowrap px-1 text-[10px] leading-4 text-white hover:brightness-110 ${
+                            BAR_COLORS[bar.kind]
+                          } ${bar.start < layout.min ? "" : "rounded-l"} ${bar.end > layout.max ? "" : "rounded-r"}`
+                        : `absolute top-0 rounded-sm hover:brightness-110 ${BAR_COLORS[bar.kind]}`
+                    }
+                    style={
+                      showPeriods
+                        ? {
+                            left: `${((bar.left - layout.min) / span) * 100}%`,
+                            width: `${((bar.right - bar.left) / span) * 100}%`,
+                            minWidth: MIN_BAR_PX,
+                          }
+                        : {
+                            left: `${((bar.left - layout.min) / span) * 100}%`,
+                            width: MARKER_PX,
+                            height: MARKER_PX,
+                          }
+                    }
                     onPointerDown={(e) => {
                       lastPointerType.current = e.pointerType;
                     }}
@@ -107,7 +126,7 @@ export default function GameEventStrip({ posts, layout }: { posts: NewsPost[]; l
                       }
                     }}
                   >
-                    {bar.name}
+                    {showPeriods && bar.name}
                   </a>
                 ))}
               </div>
@@ -115,16 +134,26 @@ export default function GameEventStrip({ posts, layout }: { posts: NewsPost[]; l
           </div>
         );
       })}
-      {canCollapse && (
+      <div className="flex gap-4">
+        {canCollapse && (
+          <button
+            type="button"
+            onClick={() => setShowAll((v) => !v)}
+            aria-expanded={showAll}
+            className="text-xs font-medium text-blue-700 hover:underline"
+          >
+            {showAll ? "Show fewer" : "Show all"}
+          </button>
+        )}
         <button
           type="button"
-          onClick={() => setShowAll((v) => !v)}
-          aria-expanded={showAll}
+          onClick={() => setShowPeriods((v) => !v)}
+          aria-pressed={showPeriods}
           className="text-xs font-medium text-blue-700 hover:underline"
         >
-          {showAll ? "Show fewer" : "Show all"}
+          {showPeriods ? "Show start dates" : "Show periods"}
         </button>
-      )}
+      </div>
       {active && (
         <div
           role="tooltip"
