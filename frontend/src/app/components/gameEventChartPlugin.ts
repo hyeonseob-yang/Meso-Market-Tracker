@@ -18,7 +18,16 @@ declare module "chart.js" {
 }
 
 const MAINTENANCE_COLOR = "rgba(220, 38, 38, 0.3)";
+const MAINTENANCE_LABEL = "Maintenance";
 const MIN_MARKER_PX = 1;
+
+// An empty dataset that only provides the legend entry; hiding it hides the Maintenance markers.
+export const maintenanceLegendDataset = {
+  label: MAINTENANCE_LABEL,
+  data: [],
+  backgroundColor: MAINTENANCE_COLOR,
+  borderColor: MAINTENANCE_COLOR,
+};
 
 // Draws Maintenances as thin markers behind the lines, and reports the plotting area
 // so the Game Event strip can share the x-axis. Plugin options are not scriptable,
@@ -32,6 +41,8 @@ export const gameEventPlugin: Plugin<"line", GameEventPluginOptions> = {
   beforeDatasetsDraw(chart, _args, options) {
     const { ctx, chartArea } = chart;
     const x = chart.scales.x;
+    const legendIndex = chart.data.datasets.findIndex((d) => d.label === MAINTENANCE_LABEL);
+    if (legendIndex !== -1 && !chart.isDatasetVisible(legendIndex)) return;
     ctx.save();
     ctx.beginPath();
     ctx.rect(chartArea.left, chartArea.top, chartArea.width, chartArea.height);

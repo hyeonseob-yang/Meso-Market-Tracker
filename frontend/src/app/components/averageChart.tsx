@@ -23,7 +23,7 @@ import { fetchNewsPosts } from "../newsActions";
 import { buildChartData, buildChartOptions, computeSpanDays, type PriceRow } from "./chartConfig";
 import { DEFAULT_WINDOW_LABEL, WINDOWS, windowStart, type WindowLabel } from "./chartWindows";
 import CurrentPrice from "./currentPrice";
-import { gameEventPlugin, type ChartLayout } from "./gameEventChartPlugin";
+import { gameEventPlugin, maintenanceLegendDataset, type ChartLayout } from "./gameEventChartPlugin";
 import { maintenancePeriods, type NewsPost } from "./gameEventLanes";
 import GameEventStrip from "./gameEventStrip";
 import LastReading from "./lastReading";
@@ -118,13 +118,16 @@ export default function AverageChart({
 
   const axis = { start: windowStart(selected, new Date(now))?.getTime(), end: now };
   const options = buildChartOptions(computeSpanDays(axis, prices, visiblePoints), axis);
+  const maintenances = maintenancePeriods(newsPosts);
   const chartOptions = {
     ...options,
     plugins: {
       ...options.plugins,
-      gameEvents: { maintenances: maintenancePeriods(newsPosts), onLayout: handleLayout },
+      gameEvents: { maintenances, onLayout: handleLayout },
     },
   };
+  const chartData = buildChartData(prices, visiblePoints);
+  if (maintenances.length > 0) chartData.datasets.push(maintenanceLegendDataset);
 
   return (
     <div className="flex h-full flex-col">
@@ -183,7 +186,7 @@ export default function AverageChart({
         <CurrentPrice prices={prices} />
       </div>
       <div className="relative min-h-64 flex-1">
-        <Line options={chartOptions} data={buildChartData(prices, visiblePoints)} plugins={[gameEventPlugin]} />
+        <Line options={chartOptions} data={chartData} plugins={[gameEventPlugin]} />
       </div>
       {layout && <GameEventStrip posts={newsPosts} layout={layout} />}
       {showForecast && forecastLoading && <p className="mt-2 text-xs text-gray-500">Loading forecast…</p>}
