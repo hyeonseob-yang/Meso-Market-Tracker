@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useState, useTransition } from "react";
 import {
   Chart as ChartJS,
   Colors,
@@ -19,22 +19,30 @@ import { Line } from "react-chartjs-2";
 
 import { fetchPrices } from "../actions";
 import { fetchForecast, saveForecastSnapshot, type Forecast } from "../forecastActions";
+import { fetchNewsPosts } from "../newsActions";
 import { buildChartData, buildChartOptions, computeSpanDays, type PriceRow } from "./chartConfig";
 import { DEFAULT_WINDOW_LABEL, WINDOWS, windowStart, type WindowLabel } from "./chartWindows";
 import CurrentPrice from "./currentPrice";
+import { gameEventPlugin, type ChartLayout } from "./gameEventChartPlugin";
+import { maintenancePeriods, type NewsPost } from "./gameEventLanes";
+import GameEventStrip from "./gameEventStrip";
 import LastReading from "./lastReading";
 
 ChartJS.register(Colors, LinearScale, PointElement, LineElement, TimeScale, Title, Tooltip, Legend, Filler);
 
 export default function AverageChart({
   initialPrices,
+  initialNewsPosts,
   isLoggedIn,
 }: {
   initialPrices: PriceRow[];
+  initialNewsPosts: NewsPost[];
   isLoggedIn: boolean;
 }) {
   const [selected, setSelected] = useState<WindowLabel>(DEFAULT_WINDOW_LABEL);
   const [prices, setPrices] = useState(initialPrices);
+  const [newsPosts, setNewsPosts] = useState(initialNewsPosts);
+  const [layout, setLayout] = useState<ChartLayout | null>(null);
   const [showForecast, setShowForecast] = useState(false);
   const [forecast, setForecast] = useState<Forecast | null>(null);
   const [forecastLoading, setForecastLoading] = useState(true);
@@ -61,13 +69,28 @@ export default function AverageChart({
 
   const visiblePoints = showForecast ? (forecast?.points ?? []) : [];
 
+  // Keeps the previous object when nothing moved, so the chart's own update doesn't loop.
+  const handleLayout = useCallback((next: ChartLayout) => {
+    setLayout((prev) =>
+      prev && prev.left === next.left && prev.width === next.width && prev.min === next.min && prev.max === next.max
+        ? prev
+        : next,
+    );
+  }, []);
+
   function selectWindow(window: (typeof WINDOWS)[number]) {
     setSelected(window.label);
     const until = new Date();
     const since = window.since?.(until);
     setNow(until.getTime());
     startTransition(async () => {
-      setPrices(await fetchPrices(since?.toISOString(), until.toISOString()));
+      // Future Game Events too: the strip clips them to the axis.
+      const [nextPrices, nextNewsPosts] = await Promise.all([
+        fetchPrices(since?.toISOString(), until.toISOString()),
+        fetchNewsPosts(since?.toISOString()),
+      ]);
+      setPrices(nextPrices);
+      setNewsPosts(nextNewsPosts);
     });
   }
 
@@ -94,6 +117,14 @@ export default function AverageChart({
   }
 
   const axis = { start: windowStart(selected, new Date(now))?.getTime(), end: now };
+  const options = buildChartOptions(computeSpanDays(axis, prices, visiblePoints), axis);
+  const chartOptions = {
+    ...options,
+    plugins: {
+      ...options.plugins,
+      gameEvents: { maintenances: maintenancePeriods(newsPosts), onLayout: handleLayout },
+    },
+  };
 
   return (
     <div className="flex h-full flex-col">
@@ -151,12 +182,10 @@ export default function AverageChart({
         <LastReading datetime={prices[prices.length - 1]?.datetime} />
         <CurrentPrice prices={prices} />
       </div>
-      <div className="relative min-h-0 flex-1">
-        <Line
-          options={buildChartOptions(computeSpanDays(axis, prices, visiblePoints), axis)}
-          data={buildChartData(prices, visiblePoints)}
-        />
+      <div className="relative min-h-64 flex-1">
+        <Line options={chartOptions} data={buildChartData(prices, visiblePoints)} plugins={[gameEventPlugin]} />
       </div>
+      {layout && <GameEventStrip posts={newsPosts} layout={layout} />}
       {showForecast && forecastLoading && <p className="mt-2 text-xs text-gray-500">Loading forecast…</p>}
       {showForecast && forecast && <p className="mt-2 text-xs text-gray-500">Model: {forecast.model}</p>}
     </div>
