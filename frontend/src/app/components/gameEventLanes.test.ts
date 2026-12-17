@@ -3,10 +3,12 @@ import { describe, expect, it } from "vitest";
 import {
   buildLanes,
   clipToAxis,
+  collapseLane,
   maintenancePeriods,
   stackRows,
   type Bar,
   type GameEvent,
+  type Lane,
   type NewsPost,
 } from "./gameEventLanes";
 
@@ -124,6 +126,24 @@ describe("buildLanes", () => {
     expect(group.events.map((e) => e.id)).toEqual([2, 3]);
     expect(group.startApproximate).toBe(true);
     expect(group.url).toBe(post.url);
+  });
+});
+
+describe("collapseLane", () => {
+  const lane: Lane = {
+    kind: "sale",
+    label: "Sales",
+    rows: [[bar("a", 0, 1)], [bar("b", 0, 1)], [bar("c", 0, 1), bar("d", 2, 3)], [bar("e", 0, 1)]],
+  };
+
+  it("keeps the first rows and counts the bars in the rest", () => {
+    const { rows, hiddenBars } = collapseLane(lane, 2);
+    expect(rows.map((row) => row.map((b) => b.key))).toEqual([["a"], ["b"]]);
+    expect(hiddenBars).toBe(3);
+  });
+
+  it("hides nothing when the lane fits", () => {
+    expect(collapseLane(lane, 4)).toEqual({ rows: lane.rows, hiddenBars: 0 });
   });
 });
 

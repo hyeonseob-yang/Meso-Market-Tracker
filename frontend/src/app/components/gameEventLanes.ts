@@ -103,6 +103,14 @@ export function buildLanes(posts: NewsPost[], min: number, max: number): Lane[] 
   return LANES.map((lane) => ({ ...lane, rows: stackRows(bars.filter((bar) => bar.kind === lane.kind)) }));
 }
 
+// The lane's first maxRows rows, and how many bars the rest hold.
+export function collapseLane(lane: Lane, maxRows: number): { rows: Bar[][]; hiddenBars: number } {
+  return {
+    rows: lane.rows.slice(0, maxRows),
+    hiddenBars: lane.rows.slice(maxRows).reduce((count, row) => count + row.length, 0),
+  };
+}
+
 export function maintenancePeriods(posts: NewsPost[]): Period[] {
   return posts.flatMap((post) =>
     post.gameEvents
