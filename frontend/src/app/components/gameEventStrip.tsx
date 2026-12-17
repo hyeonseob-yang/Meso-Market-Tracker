@@ -62,8 +62,9 @@ export default function GameEventStrip({ posts, layout }: { posts: NewsPost[]; l
   return (
     <div
       ref={containerRef}
-      className="relative mt-2"
-      style={{ marginLeft: layout.left, width: layout.width }}
+      // Lane names sit in a column as wide as the chart's y-axis, like its labels.
+      className="relative mt-2 grid gap-y-1"
+      style={{ gridTemplateColumns: `${layout.left}px ${layout.width}px` }}
       onBlur={(e) => {
         if (!e.currentTarget.contains(e.relatedTarget)) setActive(null);
       }}
@@ -73,68 +74,70 @@ export default function GameEventStrip({ posts, layout }: { posts: NewsPost[]; l
           ? { rows: lane.rows, hiddenBars: 0 }
           : collapseLane(lane, COLLAPSED_ROWS_PER_LANE);
         return (
-          <div key={lane.kind} className="mb-1">
-            <div className="text-[10px] font-medium uppercase tracking-wide text-gray-500">
+          <div key={lane.kind} className="contents">
+            <div className="pr-2.5 text-right text-[11px] leading-3 text-gray-500">
               {lane.label}
-              {hiddenBars > 0 && <span className="normal-case tracking-normal"> (+{hiddenBars} more)</span>}
+              {hiddenBars > 0 && <div className="text-[10px] text-gray-400">+{hiddenBars} more</div>}
             </div>
-            {rows.length === 0 && <div className={rowHeight} />}
-            {rows.map((row, i) => (
-              <div key={i} className={`relative mb-0.5 ${rowHeight}`}>
-                {row.map((bar) => (
-                  <a
-                    key={bar.key}
-                    href={bar.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={showPeriods ? undefined : bar.name}
-                    className={
-                      showPeriods
-                        ? `absolute top-0 h-4 overflow-hidden whitespace-nowrap px-1 text-[10px] leading-4 text-white hover:brightness-110 ${
-                            BAR_COLORS[bar.kind]
-                          } ${bar.start < layout.min ? "" : "rounded-l"} ${bar.end > layout.max ? "" : "rounded-r"}`
-                        : `absolute top-0 rounded-sm hover:brightness-110 ${BAR_COLORS[bar.kind]}`
-                    }
-                    style={
-                      showPeriods
-                        ? {
-                            left: `${((bar.left - layout.min) / span) * 100}%`,
-                            width: `${((bar.right - bar.left) / span) * 100}%`,
-                            minWidth: MIN_BAR_PX,
-                          }
-                        : {
-                            left: `${((bar.left - layout.min) / span) * 100}%`,
-                            width: MARKER_PX,
-                            height: MARKER_PX,
-                          }
-                    }
-                    onPointerDown={(e) => {
-                      lastPointerType.current = e.pointerType;
-                    }}
-                    onPointerEnter={(e) => {
-                      if (e.pointerType === "mouse") show(bar, e.currentTarget);
-                    }}
-                    onPointerLeave={(e) => {
-                      if (e.pointerType === "mouse") setActive(null);
-                    }}
-                    onFocus={(e) => show(bar, e.currentTarget)}
-                    onClick={(e) => {
-                      // On touch, the first tap only shows the tooltip, which has the link.
-                      if (lastPointerType.current !== "mouse" && active?.bar.key !== bar.key) {
-                        e.preventDefault();
-                        show(bar, e.currentTarget);
+            <div>
+              {rows.length === 0 && <div className={rowHeight} />}
+              {rows.map((row, i) => (
+                <div key={i} className={`relative mb-0.5 ${rowHeight}`}>
+                  {row.map((bar) => (
+                    <a
+                      key={bar.key}
+                      href={bar.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      aria-label={showPeriods ? undefined : bar.name}
+                      className={
+                        showPeriods
+                          ? `absolute top-0 h-4 overflow-hidden whitespace-nowrap px-1 text-[10px] leading-4 text-white hover:brightness-110 ${
+                              BAR_COLORS[bar.kind]
+                            } ${bar.start < layout.min ? "" : "rounded-l"} ${bar.end > layout.max ? "" : "rounded-r"}`
+                          : `absolute top-0 rounded-sm hover:brightness-110 ${BAR_COLORS[bar.kind]}`
                       }
-                    }}
-                  >
-                    {showPeriods && bar.name}
-                  </a>
-                ))}
-              </div>
-            ))}
+                      style={
+                        showPeriods
+                          ? {
+                              left: `${((bar.left - layout.min) / span) * 100}%`,
+                              width: `${((bar.right - bar.left) / span) * 100}%`,
+                              minWidth: MIN_BAR_PX,
+                            }
+                          : {
+                              left: `${((bar.left - layout.min) / span) * 100}%`,
+                              width: MARKER_PX,
+                              height: MARKER_PX,
+                            }
+                      }
+                      onPointerDown={(e) => {
+                        lastPointerType.current = e.pointerType;
+                      }}
+                      onPointerEnter={(e) => {
+                        if (e.pointerType === "mouse") show(bar, e.currentTarget);
+                      }}
+                      onPointerLeave={(e) => {
+                        if (e.pointerType === "mouse") setActive(null);
+                      }}
+                      onFocus={(e) => show(bar, e.currentTarget)}
+                      onClick={(e) => {
+                        // On touch, the first tap only shows the tooltip, which has the link.
+                        if (lastPointerType.current !== "mouse" && active?.bar.key !== bar.key) {
+                          e.preventDefault();
+                          show(bar, e.currentTarget);
+                        }
+                      }}
+                    >
+                      {showPeriods && bar.name}
+                    </a>
+                  ))}
+                </div>
+              ))}
+            </div>
           </div>
         );
       })}
-      <div className="flex gap-4">
+      <div className="col-start-2 flex gap-4">
         {canCollapse && (
           <button
             type="button"
@@ -159,7 +162,7 @@ export default function GameEventStrip({ posts, layout }: { posts: NewsPost[]; l
           role="tooltip"
           className="absolute z-20 rounded bg-gray-900 px-3 py-2 text-xs text-white shadow-lg"
           style={{
-            left: Math.max(0, Math.min(active.x, layout.width - TOOLTIP_WIDTH_PX)),
+            left: Math.max(0, Math.min(active.x, layout.left + layout.width - TOOLTIP_WIDTH_PX)),
             top: active.y - TOOLTIP_GAP_PX,
             width: TOOLTIP_WIDTH_PX,
             transform: "translateY(-100%)",
