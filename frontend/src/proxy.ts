@@ -23,7 +23,9 @@ export async function proxy(request: NextRequest) {
 
   // Required even though the result is unused - this refreshes the session cookie,
   // which is what keeps a logged-in user logged in across Server Component navigations.
-  await supabase.auth.getUser();
+  // Verifies the token locally against Supabase's cached public keys (ES256), with
+  // no round trip to Supabase Auth unless the session needs refreshing.
+  await supabase.auth.getClaims();
 
   return supabaseResponse;
 }
