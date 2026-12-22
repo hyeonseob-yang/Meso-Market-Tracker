@@ -8,6 +8,8 @@ export type ForecastPoint = { datetime: string; predicted: number; lower: number
 // Spans this short use bare weekday names, overriding Chart.js's unit auto-detection.
 const WEEKDAY_LABEL_MAX_SPAN_DAYS = 9;
 
+const MIN_DATE_LABEL_GAP_PX = 16;
+
 // Times in ms. The x-axis starts exactly at `start` (if given) and reaches at
 // least `end`, so missing data shows as a gap instead of the axis shrinking.
 export type AxisBounds = { start?: number; end: number };
@@ -56,6 +58,7 @@ export function buildChartOptions(spanDays: number, axis: AxisBounds) {
         },
         ticks: {
           autoSkip: true,
+          autoSkipPadding: MIN_DATE_LABEL_GAP_PX,
           maxTicksLimit: 8,
           maxRotation: 0,
         },
