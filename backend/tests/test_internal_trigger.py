@@ -80,3 +80,14 @@ def test_scrape_news_action_runs_the_scraper(mock_scrape, client):
     response = post(client, {"secret": TEST_SECRET, "action": "scrape_news"})
     assert response.status_code == 200
     mock_scrape.assert_called_once_with()
+
+
+@patch("app.scrape_and_record")
+@patch("app.insert_forecast_snapshot")
+@patch("app.upsert_forecast_cache")
+def test_warm_action_returns_without_doing_any_work(mock_upsert, mock_insert, mock_scrape, client):
+    response = post(client, {"secret": TEST_SECRET, "action": "warm"})
+    assert response.status_code == 200
+    mock_upsert.assert_not_called()
+    mock_insert.assert_not_called()
+    mock_scrape.assert_not_called()

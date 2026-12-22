@@ -23,8 +23,7 @@ export type TradeProfit = { profit: number; average: number; averageAt: string }
 const GENERIC_ERROR = "Something went wrong - try again.";
 const TRADE_FIELDS = "id side amount100m price tradedAt note total fee net";
 
-const MY_TRADES_QUERY = `query { myTrades { ${TRADE_FIELDS} } }`;
-const MY_TRADE_PROFIT_QUERY = `query { myTradeProfit { profit average averageAt } }`;
+const TRADE_LOG_QUERY = `query { myTrades { ${TRADE_FIELDS} } myTradeProfit { profit average averageAt } }`;
 const RECORD_TRADE_MUTATION = `
   mutation Record($side: TradeSide!, $amount100m: Int!, $price: Int!, $tradedAt: String!, $note: String!) {
     recordTrade(side: $side, amount100m: $amount100m, price: $price, tradedAt: $tradedAt, note: $note) {
@@ -47,37 +46,23 @@ async function authHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
-export async function fetchMyTrades(): Promise<Trade[]> {
-  const response = await postToBackend(await authHeaders(), { query: MY_TRADES_QUERY });
-  if (!response) return [];
+// The Trade Log and Profit in one request. `profit` is null when unavailable: no
+// Price Reading has an Average yet, or the request failed. A field that failed
+// comes back empty without discarding the other.
+export async function fetchTradeLog(): Promise<{ trades: Trade[]; profit: TradeProfit | null }> {
+  const response = await postToBackend(await authHeaders(), { query: TRADE_LOG_QUERY });
+  if (!response) return { trades: [], profit: null };
   if (!response.ok) {
     await logError("backend error", response.status, await response.text());
-    return [];
+    return { trades: [], profit: null };
   }
 
   const { data, errors } = await response.json();
-  if (errors || !data?.myTrades) {
-    await logError("GraphQL errors:", errors);
-    return [];
-  }
-  return data.myTrades as Trade[];
-}
-
-// null when unavailable: no Price Reading has an Average yet, or the request failed.
-export async function fetchTradeProfit(): Promise<TradeProfit | null> {
-  const response = await postToBackend(await authHeaders(), { query: MY_TRADE_PROFIT_QUERY });
-  if (!response) return null;
-  if (!response.ok) {
-    await logError("backend error", response.status, await response.text());
-    return null;
-  }
-
-  const { data, errors } = await response.json();
-  if (errors) {
-    await logError("GraphQL errors:", errors);
-    return null;
-  }
-  return (data?.myTradeProfit ?? null) as TradeProfit | null;
+  if (errors) await logError("GraphQL errors:", errors);
+  return {
+    trades: (data?.myTrades ?? []) as Trade[],
+    profit: (data?.myTradeProfit ?? null) as TradeProfit | null,
+  };
 }
 
 export async function recordTrade(

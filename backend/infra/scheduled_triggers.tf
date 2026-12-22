@@ -72,3 +72,26 @@ resource "aws_lambda_permission" "news_scrape_eventbridge" {
   principal     = "events.amazonaws.com"
   source_arn    = aws_cloudwatch_event_rule.news_scrape_schedule.arn
 }
+
+resource "aws_cloudwatch_event_rule" "keep_warm_schedule" {
+  name                = "meso-market-keep-warm"
+  description         = "Invokes the backend often enough that Lambda keeps an instance running, so site requests skip the cold start"
+  schedule_expression = "rate(5 minutes)"
+}
+
+resource "aws_cloudwatch_event_target" "keep_warm" {
+  rule = aws_cloudwatch_event_rule.keep_warm_schedule.name
+  arn  = aws_lambda_function.backend.arn
+  input = jsonencode({
+    secret = var.internal_trigger_secret
+    action = "warm"
+  })
+}
+
+resource "aws_lambda_permission" "keep_warm_eventbridge" {
+  statement_id  = "AllowKeepWarmEventBridgeInvoke"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.backend.function_name
+  principal     = "events.amazonaws.com"
+  source_arn    = aws_cloudwatch_event_rule.keep_warm_schedule.arn
+}

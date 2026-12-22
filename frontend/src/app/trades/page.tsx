@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { createClient } from "@/lib/supabase/server";
 import TradeLog from "../components/tradeLog";
-import { fetchMyTrades, fetchTradeProfit } from "../tradeActions";
+import { fetchTradeLog } from "../tradeActions";
 
 export default async function TradesPage() {
   const supabase = await createClient();
@@ -24,7 +24,7 @@ export default async function TradesPage() {
     );
   }
 
-  const [trades, profit] = await Promise.all([fetchMyTrades(), fetchTradeProfit()]);
+  const { trades, profit } = await fetchTradeLog();
 
   return <TradeLog initialTrades={trades} initialProfit={profit} />;
 }

@@ -3,15 +3,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { format } from "date-fns";
 
-import {
-  deleteTrade,
-  fetchMyTrades,
-  fetchTradeProfit,
-  recordTrade,
-  type Trade,
-  type TradeProfit,
-  type TradeSide,
-} from "../tradeActions";
+import { deleteTrade, fetchTradeLog, recordTrade, type Trade, type TradeProfit, type TradeSide } from "../tradeActions";
 import { formatAmount, formatSigned, parseAmount100m } from "../tradeFormat";
 import ConfirmDeleteButton from "./confirmDeleteButton";
 import LocalTime from "./localTime";
@@ -61,9 +53,9 @@ export default function TradeLog({
   }, []);
 
   async function refresh() {
-    const [latestTrades, latestProfit] = await Promise.all([fetchMyTrades(), fetchTradeProfit()]);
-    setTrades(latestTrades);
-    setProfit(latestProfit);
+    const latest = await fetchTradeLog();
+    setTrades(latest.trades);
+    setProfit(latest.profit);
   }
 
   async function handleSubmit(e: FormEvent) {

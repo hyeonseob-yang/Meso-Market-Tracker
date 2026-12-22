@@ -5,7 +5,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { createClient } from "@/lib/supabase/server";
-import { deleteTrade, fetchMyTrades, fetchTradeProfit, recordTrade, type Trade } from "./tradeActions";
+import { deleteTrade, fetchTradeLog, recordTrade, type Trade } from "./tradeActions";
 
 const GENERIC_ERROR = "Something went wrong - try again.";
 const TRADE: Trade = {
@@ -44,40 +44,35 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("fetchMyTrades", () => {
-  it("returns the Trades on success", async () => {
-    respondWith({ data: { myTrades: [TRADE] } });
-    await expect(fetchMyTrades()).resolves.toEqual([TRADE]);
+describe("fetchTradeLog", () => {
+  const profit = { profit: 544, average: 55, averageAt: "2026-11-20T12:01:00+00:00" };
+
+  it("returns the Trades and the Profit with the Average it was valued at, from one request", async () => {
+    const fetchMock = respondWith({ data: { myTrades: [TRADE], myTradeProfit: profit } });
+    await expect(fetchTradeLog()).resolves.toEqual({ trades: [TRADE], profit });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("returns an empty list when the backend is unreachable", async () => {
+  it("returns null Profit when no Average is available", async () => {
+    respondWith({ data: { myTrades: [TRADE], myTradeProfit: null } });
+    await expect(fetchTradeLog()).resolves.toEqual({ trades: [TRADE], profit: null });
+  });
+
+  it("keeps the Trades when only Profit fails", async () => {
+    respondWith({ data: { myTrades: [TRADE], myTradeProfit: null }, errors: [{ message: "boom" }] });
+    await expect(fetchTradeLog()).resolves.toEqual({ trades: [TRADE], profit: null });
+  });
+
+  it("returns empty results when the backend is unreachable", async () => {
     failToConnect();
-    await expect(fetchMyTrades()).resolves.toEqual([]);
+    await expect(fetchTradeLog()).resolves.toEqual({ trades: [], profit: null });
   });
 
   it("attaches the Authorization header when a session exists", async () => {
     mockSupabaseSession("test-token");
-    const fetchMock = respondWith({ data: { myTrades: [] } });
-    await fetchMyTrades();
+    const fetchMock = respondWith({ data: { myTrades: [], myTradeProfit: null } });
+    await fetchTradeLog();
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer test-token");
-  });
-});
-
-describe("fetchTradeProfit", () => {
-  it("returns Profit with the Average it was valued at", async () => {
-    const profit = { profit: 544, average: 55, averageAt: "2026-11-20T12:01:00+00:00" };
-    respondWith({ data: { myTradeProfit: profit } });
-    await expect(fetchTradeProfit()).resolves.toEqual(profit);
-  });
-
-  it("returns null when no Average is available", async () => {
-    respondWith({ data: { myTradeProfit: null } });
-    await expect(fetchTradeProfit()).resolves.toBeNull();
-  });
-
-  it("returns null when the backend is unreachable", async () => {
-    failToConnect();
-    await expect(fetchTradeProfit()).resolves.toBeNull();
   });
 });
 

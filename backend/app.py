@@ -54,6 +54,8 @@ def internal_trigger():
         insert_forecast_snapshot(cached.history_count, cached.points, cached.model, cached.model_params)
     elif action == "scrape_news":
         scrape_and_record()
+    elif action == "warm":
+        pass  # keep-warm ping: being invoked is the point
     else:
         return "", 400
     return "", 200
