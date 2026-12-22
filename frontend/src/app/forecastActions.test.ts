@@ -5,7 +5,13 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { createClient } from "@/lib/supabase/server";
-import { deleteForecastSnapshot, fetchForecast, listForecastSnapshots, saveForecastSnapshot } from "./forecastActions";
+import {
+  deleteForecastSnapshot,
+  fetchForecast,
+  fetchForecastSnapshotPoints,
+  listForecastSnapshots,
+  saveForecastSnapshot,
+} from "./forecastActions";
 
 function mockSupabaseSession(accessToken: string | null) {
   (createClient as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -92,7 +98,36 @@ describe("listForecastSnapshots", () => {
       }),
     );
 
-    await expect(listForecastSnapshots()).resolves.toEqual([]);
+    await expect(listForecastSnapshots()).resolves.toEqual({ snapshots: [], hasMore: false });
+  });
+
+  it("requests one row past the page and reports whether another page exists", async () => {
+    const rows = Array.from({ length: 21 }, (_, i) => ({ id: 100 - i }));
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ data: { forecastSnapshots: rows } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const page = await listForecastSnapshots(101);
+
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).variables).toEqual({ limit: 21, before: 101 });
+    expect(page.snapshots).toHaveLength(20);
+    expect(page.hasMore).toBe(true);
+  });
+
+  it("reports no further page when the backend returns a short page", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ data: { forecastSnapshots: [{ id: 1 }] } }),
+      }),
+    );
+
+    await expect(listForecastSnapshots()).resolves.toEqual({ snapshots: [{ id: 1 }], hasMore: false });
   });
 
   it("does not cache (reflects a just-completed mutation immediately)", async () => {
@@ -133,6 +168,40 @@ describe("listForecastSnapshots", () => {
     await listForecastSnapshots();
 
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBeUndefined();
+  });
+});
+
+describe("fetchForecastSnapshotPoints", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("returns the snapshot's points, sending the session so Saved Snapshots are visible", async () => {
+    mockSupabaseSession("test-token");
+    const points = [{ datetime: "2026-10-13T00:00:00Z", predicted: 1, lower: 0, upper: 2 }];
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: () => Promise.resolve({ data: { forecastSnapshotPoints: points } }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(fetchForecastSnapshotPoints(3)).resolves.toEqual(points);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).variables).toEqual({ id: 3 });
+    expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer test-token");
+  });
+
+  it("returns null when the snapshot isn't visible", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        json: () => Promise.resolve({ data: { forecastSnapshotPoints: null } }),
+      }),
+    );
+
+    await expect(fetchForecastSnapshotPoints(3)).resolves.toBeNull();
   });
 });
 

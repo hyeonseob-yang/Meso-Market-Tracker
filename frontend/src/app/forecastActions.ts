@@ -13,7 +13,7 @@ export type Forecast = {
   points: ForecastPoint[];
   historyCount: number;
 };
-export type ForecastSnapshotSummary = {
+export type ForecastSnapshotRecord = {
   id: number;
   createdAt: string;
   model: string;
@@ -22,9 +22,16 @@ export type ForecastSnapshotSummary = {
   points: ForecastPoint[];
   userId: string | null;
 };
-// `history` is added only when a snapshot's chart is opened, derived
-// client-side from a shared price fetch.
-export type ForecastSnapshot = ForecastSnapshotSummary & { history: PriceRow[] };
+// A Forecast Snapshot without its points, for listing.
+export type ForecastSnapshotSummary = Omit<ForecastSnapshotRecord, "points"> & {
+  firstPoint: ForecastPoint | null;
+  lastPoint: ForecastPoint | null;
+  pointCount: number;
+};
+// `points` and `history` are added only when a snapshot's chart is opened.
+export type ForecastSnapshot = ForecastSnapshotSummary & { points: ForecastPoint[]; history: PriceRow[] };
+
+const SNAPSHOTS_PAGE_SIZE = 20;
 
 const GENERIC_ERROR = "Something went wrong - try again.";
 
@@ -33,11 +40,15 @@ const FORECAST_QUERY = `
 `;
 
 const FORECAST_SNAPSHOTS_QUERY = `
-  query ForecastSnapshots($limit: Int) {
-    forecastSnapshots(limit: $limit) {
-      id createdAt model modelParams historyCount points userId
+  query ForecastSnapshots($limit: Int, $before: Int) {
+    forecastSnapshots(limit: $limit, before: $before) {
+      id createdAt model modelParams historyCount userId firstPoint lastPoint pointCount
     }
   }
+`;
+
+const FORECAST_SNAPSHOT_POINTS_QUERY = `
+  query ForecastSnapshotPoints($id: Int!) { forecastSnapshotPoints(id: $id) }
 `;
 
 const RECORD_FORECAST_SNAPSHOT_MUTATION = `
@@ -77,7 +88,8 @@ export async function fetchForecast(): Promise<Forecast | null> {
   return data.forecast as Forecast | null;
 }
 
-export async function listForecastSnapshots(limit?: number): Promise<ForecastSnapshotSummary[]> {
+// The session's access token lets the backend include the viewer's own Saved Snapshots.
+async function snapshotReadHeaders(): Promise<Record<string, string>> {
   const supabase = await createClient();
   const {
     data: { session },
@@ -87,27 +99,58 @@ export async function listForecastSnapshots(limit?: number): Promise<ForecastSna
   if (session?.access_token) {
     headers["Authorization"] = `Bearer ${session.access_token}`;
   }
+  return headers;
+}
 
+// Newest first, a page at a time. `before` is the id of the last snapshot already shown.
+export async function listForecastSnapshots(
+  before?: number,
+): Promise<{ snapshots: ForecastSnapshotSummary[]; hasMore: boolean }> {
   const response = await fetch(`${process.env.BACKEND_URL}/price`, {
     method: "POST",
-    headers,
-    body: JSON.stringify({ query: FORECAST_SNAPSHOTS_QUERY, variables: { limit } }),
+    headers: await snapshotReadHeaders(),
+    // One extra row shows whether another page exists.
+    body: JSON.stringify({ query: FORECAST_SNAPSHOTS_QUERY, variables: { limit: SNAPSHOTS_PAGE_SIZE + 1, before } }),
     cache: "no-store",
   });
 
   if (!response.ok) {
     await logError("backend error", response.status, await response.text());
-    return [];
+    return { snapshots: [], hasMore: false };
   }
 
   const { data, errors } = await response.json();
 
   if (errors || !data?.forecastSnapshots) {
     await logError("GraphQL errors:", errors);
-    return [];
+    return { snapshots: [], hasMore: false };
   }
 
-  return data.forecastSnapshots as ForecastSnapshotSummary[];
+  const rows = data.forecastSnapshots as ForecastSnapshotSummary[];
+  return { snapshots: rows.slice(0, SNAPSHOTS_PAGE_SIZE), hasMore: rows.length > SNAPSHOTS_PAGE_SIZE };
+}
+
+// Null if the snapshot can't be loaded or isn't visible to the viewer.
+export async function fetchForecastSnapshotPoints(id: number): Promise<ForecastPoint[] | null> {
+  const response = await postToBackend(await snapshotReadHeaders(), {
+    query: FORECAST_SNAPSHOT_POINTS_QUERY,
+    variables: { id },
+  });
+
+  if (!response) return null;
+  if (!response.ok) {
+    await logError("backend error", response.status, await response.text());
+    return null;
+  }
+
+  const { data, errors } = await response.json();
+
+  if (errors || !data?.forecastSnapshotPoints) {
+    await logError("GraphQL errors:", errors);
+    return null;
+  }
+
+  return data.forecastSnapshotPoints as ForecastPoint[];
 }
 
 export async function saveForecastSnapshot(
@@ -115,7 +158,7 @@ export async function saveForecastSnapshot(
   points: ForecastPoint[],
   model: string,
   modelParams: Record<string, unknown> | null,
-): Promise<{ snapshot: ForecastSnapshotSummary | null; error: string | null }> {
+): Promise<{ snapshot: ForecastSnapshotRecord | null; error: string | null }> {
   const supabase = await createClient();
   const {
     data: { session },
@@ -147,7 +190,7 @@ export async function saveForecastSnapshot(
     return { snapshot: null, error: errors?.[0]?.message ?? GENERIC_ERROR };
   }
 
-  return { snapshot: data.recordForecastSnapshot as ForecastSnapshotSummary, error: null };
+  return { snapshot: data.recordForecastSnapshot as ForecastSnapshotRecord, error: null };
 }
 
 export async function deleteForecastSnapshot(id: number): Promise<{ ok: boolean; error: string | null }> {

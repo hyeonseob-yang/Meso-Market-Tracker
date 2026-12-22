@@ -321,7 +321,11 @@ query { forecast { model points } }
 """
 
 FORECAST_SNAPSHOTS_QUERY = """
-query { forecastSnapshots { id model points } }
+query { forecastSnapshots { id model firstPoint lastPoint pointCount } }
+"""
+
+FORECAST_SNAPSHOT_POINTS_QUERY = """
+query Points($id: Int!) { forecastSnapshotPoints(id: $id) }
 """
 
 RECORD_FORECAST_SNAPSHOT_MUTATION = """
@@ -344,13 +348,16 @@ SAMPLE_FORECAST = SimpleNamespace(
     points=[{"datetime": "2026-10-13T00:00:00", "predicted": 100.0, "lower": 90.0, "upper": 110.0}],
 )
 
-SAMPLE_SNAPSHOT_RECORD = SimpleNamespace(
+SAMPLE_SNAPSHOT_SUMMARY = SimpleNamespace(
     id=1,
     created_at="2026-10-13T00:00:00+00:00",
     model="AutoETS",
     model_params={"sp": 24},
     history_count=240,
-    points=SAMPLE_FORECAST.points,
+    user_id=None,
+    first_point=SAMPLE_FORECAST.points[0],
+    last_point=SAMPLE_FORECAST.points[-1],
+    point_count=len(SAMPLE_FORECAST.points),
 )
 
 
@@ -371,12 +378,15 @@ def test_forecast_query_returns_null_before_first_precompute(mock_get, client):
     assert body["data"]["forecast"] is None
 
 
-@patch("schema.get_forecast_snapshots", return_value=[SAMPLE_SNAPSHOT_RECORD])
-def test_forecast_snapshots_query_returns_records(mock_get, client):
+@patch("schema.get_forecast_snapshots", return_value=[SAMPLE_SNAPSHOT_SUMMARY])
+def test_forecast_snapshots_query_returns_summaries(mock_get, client):
     response = gql(client, FORECAST_SNAPSHOTS_QUERY)
     assert response.status_code == 200
     body = json.loads(response.data)
-    assert body["data"]["forecastSnapshots"][0]["id"] == 1
+    summary = body["data"]["forecastSnapshots"][0]
+    assert summary["id"] == 1
+    assert summary["firstPoint"] == SAMPLE_FORECAST.points[0]
+    assert summary["pointCount"] == 1
 
 
 @patch("schema.get_forecast_snapshots", return_value=[])
@@ -390,7 +400,13 @@ def test_forecast_snapshots_query_returns_empty_list(mock_get, client):
 @patch("schema.get_forecast_snapshots", return_value=[])
 def test_forecast_snapshots_query_passes_no_user_id_when_logged_out(mock_get, client):
     gql(client, FORECAST_SNAPSHOTS_QUERY)
-    mock_get.assert_called_once_with(50, None)
+    mock_get.assert_called_once_with(50, None, None)
+
+
+@patch("schema.get_forecast_snapshots", return_value=[])
+def test_forecast_snapshots_query_passes_before_cursor(mock_get, client):
+    gql(client, "query { forecastSnapshots(limit: 21, before: 7) { id } }")
+    mock_get.assert_called_once_with(21, None, 7)
 
 
 @patch("schema.get_forecast_snapshots", return_value=[])
@@ -403,7 +419,23 @@ def test_forecast_snapshots_query_passes_user_id_when_logged_in(mock_get, client
         headers={"x-record-price-secret": TEST_SECRET, "Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 200
-    mock_get.assert_called_once_with(50, "user-123")
+    mock_get.assert_called_once_with(50, "user-123", None)
+
+
+@patch("schema.get_forecast_snapshot_points", return_value=SAMPLE_FORECAST.points)
+def test_forecast_snapshot_points_query_returns_points(mock_get, client):
+    response = gql(client, FORECAST_SNAPSHOT_POINTS_QUERY, {"id": 1})
+    assert response.status_code == 200
+    body = json.loads(response.data)
+    assert body["data"]["forecastSnapshotPoints"] == SAMPLE_FORECAST.points
+    mock_get.assert_called_once_with(1, None)
+
+
+@patch("schema.get_forecast_snapshot_points", return_value=None)
+def test_forecast_snapshot_points_query_returns_null_when_not_visible(mock_get, client):
+    response = gql(client, FORECAST_SNAPSHOT_POINTS_QUERY, {"id": 1})
+    body = json.loads(response.data)
+    assert body["data"]["forecastSnapshotPoints"] is None
 
 
 def _gql_snapshot_write(client, query, variables, secret=TEST_SNAPSHOT_SECRET, sub="user-123"):

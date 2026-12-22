@@ -11,7 +11,7 @@ from dotenv import load_dotenv
 from models import (
     AlertSubscription,
     Forecast,
-    ForecastSnapshotRecord,
+    ForecastSnapshotSummary,
     EventGroup,
     GameEvent,
     GameEventKind,
@@ -301,39 +301,69 @@ def insert_forecast_snapshot(history_count: int, points, model: str, model_param
     return rows[0]
 
 
-def get_forecast_snapshots(limit: int = 50, user_id: str | None = None) -> list[ForecastSnapshotRecord]:
+def _snapshot_visibility(user_id: str | None) -> tuple[str, tuple]:
     # Userless (automated) snapshots are visible to everyone; a snapshot with
     # an owner is visible only to that owner, logged-out visitors see none.
-    where = "user_id IS NULL" if user_id is None else "(user_id IS NULL OR user_id = %s)"
-    params = (limit,) if user_id is None else (user_id, limit)
+    if user_id is None:
+        return "user_id IS NULL", ()
+    return "(user_id IS NULL OR user_id = %s)", (user_id,)
+
+
+def get_forecast_snapshots(
+    limit: int = 50, user_id: str | None = None, before: int | None = None
+) -> list[ForecastSnapshotSummary]:
+    """Newest first. `before` is a snapshot id: only snapshots older than it are returned."""
+    where, params = _snapshot_visibility(user_id)
+    if before is not None:
+        where += " AND (created_at, id) < (SELECT created_at, id FROM forecast_snapshot WHERE id = %s)"
+        params += (before,)
     sql = f"""
-        SELECT id, created_at, model, model_params, points, history_count, user_id
+        SELECT id, created_at, model, model_params, history_count, user_id,
+               points->0, points->-1, jsonb_array_length(points)
         FROM forecast_snapshot
         WHERE {where}
-        ORDER BY created_at DESC
+        ORDER BY created_at DESC, id DESC
         LIMIT %s
     """
 
     try:
         conn = _get_conn()
         with conn.cursor() as cur:
-            cur.execute(sql, params)
-            return [_row_to_forecast_snapshot_record(row) for row in cur.fetchall()]
+            cur.execute(sql, params + (limit,))
+            return [_row_to_forecast_snapshot_summary(row) for row in cur.fetchall()]
     except (Exception, psycopg2.DatabaseError) as error:
         logger.error("get_forecast_snapshots failed: %s", _sanitize(str(error)))
         raise RuntimeError("Unable to fetch forecast snapshots right now.") from error
 
 
-def _row_to_forecast_snapshot_record(row) -> ForecastSnapshotRecord:
-    return ForecastSnapshotRecord(
+def _row_to_forecast_snapshot_summary(row) -> ForecastSnapshotSummary:
+    return ForecastSnapshotSummary(
         id=row[0],
         created_at=str(row[1]),
         model=row[2],
         model_params=row[3],
-        points=row[4],
-        history_count=row[5],
-        user_id=str(row[6]) if row[6] is not None else None,
+        history_count=row[4],
+        user_id=str(row[5]) if row[5] is not None else None,
+        first_point=row[6],
+        last_point=row[7],
+        point_count=row[8],
     )
+
+
+def get_forecast_snapshot_points(id: int, user_id: str | None = None) -> list | None:
+    """None if the snapshot doesn't exist or isn't visible to `user_id`."""
+    where, params = _snapshot_visibility(user_id)
+    sql = f"SELECT points FROM forecast_snapshot WHERE id = %s AND {where}"
+
+    try:
+        conn = _get_conn()
+        with conn.cursor() as cur:
+            cur.execute(sql, (id,) + params)
+            row = cur.fetchone()
+            return row[0] if row else None
+    except (Exception, psycopg2.DatabaseError) as error:
+        logger.error("get_forecast_snapshot_points failed: %s", _sanitize(str(error)))
+        raise RuntimeError("Unable to fetch forecast snapshot points right now.") from error
 
 
 def delete_forecast_snapshot(user_id: str, id: int) -> bool:

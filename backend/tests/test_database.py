@@ -16,6 +16,7 @@ from database import (
     get_alert_subscriptions,
     get_alert_subscriptions_for_user,
     get_forecast_cache,
+    get_forecast_snapshot_points,
     get_forecast_snapshots,
     get_forecast_training_prices,
     get_latest_average,
@@ -370,8 +371,36 @@ def test_get_forecast_snapshots_orders_by_created_at_desc_with_limit():
         get_forecast_snapshots()
 
     sql, params = cur.execute.call_args[0]
-    assert "ORDER BY created_at DESC" in sql
+    assert "ORDER BY created_at DESC, id DESC" in sql
     assert params == (50,)
+
+
+def test_get_forecast_snapshots_selects_a_summary_instead_of_points():
+    conn = MagicMock()
+    cur = conn.cursor.return_value.__enter__.return_value
+    first = {"datetime": "2026-10-13T00:00:00", "predicted": 100.0}
+    last = {"datetime": "2026-10-20T00:00:00", "predicted": 104.0}
+    cur.fetchall.return_value = [(1, "2026-10-13 00:00:00+00", "AutoETS", None, 240, None, first, last, 168)]
+
+    with patch("database._get_conn", return_value=conn):
+        [summary] = get_forecast_snapshots()
+
+    sql = cur.execute.call_args[0][0]
+    assert "points->0, points->-1, jsonb_array_length(points)" in sql
+    assert (summary.first_point, summary.last_point, summary.point_count) == (first, last, 168)
+
+
+def test_get_forecast_snapshots_returns_only_older_snapshots_before_the_cursor():
+    conn = MagicMock()
+    cur = conn.cursor.return_value.__enter__.return_value
+    cur.fetchall.return_value = []
+
+    with patch("database._get_conn", return_value=conn):
+        get_forecast_snapshots(limit=21, user_id="user-123", before=7)
+
+    sql, params = cur.execute.call_args[0]
+    assert "(created_at, id) < (SELECT created_at, id FROM forecast_snapshot WHERE id = %s)" in sql
+    assert params == ("user-123", 7, 21)
 
 
 def test_get_forecast_snapshots_shows_only_userless_rows_when_logged_out():
@@ -405,6 +434,33 @@ def test_get_forecast_snapshots_raises_on_connection_failure():
     with patch("database._get_conn", side_effect=OSError("could not connect to server: Connection refused")):
         with pytest.raises(RuntimeError, match="Unable to fetch forecast snapshots"):
             get_forecast_snapshots()
+
+
+def test_get_forecast_snapshot_points_applies_the_visibility_rule():
+    conn = MagicMock()
+    cur = conn.cursor.return_value.__enter__.return_value
+    cur.fetchone.return_value = ([{"datetime": "2026-10-13T00:00:00"}],)
+
+    with patch("database._get_conn", return_value=conn):
+        points = get_forecast_snapshot_points(3, user_id="user-123")
+
+    sql, params = cur.execute.call_args[0]
+    assert "id = %s AND (user_id IS NULL OR user_id = %s)" in sql
+    assert params == (3, "user-123")
+    assert points == [{"datetime": "2026-10-13T00:00:00"}]
+
+
+def test_get_forecast_snapshot_points_returns_none_when_not_visible():
+    conn = MagicMock()
+    cur = conn.cursor.return_value.__enter__.return_value
+    cur.fetchone.return_value = None
+
+    with patch("database._get_conn", return_value=conn):
+        assert get_forecast_snapshot_points(3) is None
+
+    sql, params = cur.execute.call_args[0]
+    assert "user_id IS NULL" in sql
+    assert params == (3,)
 
 
 

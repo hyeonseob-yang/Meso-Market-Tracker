@@ -13,6 +13,7 @@ from database import (
     delete_trade as db_delete_trade,
     get_alert_subscriptions_for_user,
     get_forecast_cache,
+    get_forecast_snapshot_points,
     get_forecast_snapshots,
     get_latest_average,
     get_latest_prices,
@@ -29,6 +30,7 @@ from models import (
     AlertSubscription,
     Forecast,
     ForecastSnapshotRecord,
+    ForecastSnapshotSummary,
     NewsPost,
     NewsScrapeStatus,
     PriceInput,
@@ -164,9 +166,16 @@ class Query:
         return get_forecast_cache()
 
     @strawberry.field
-    def forecast_snapshots(self, info: Info, limit: int = 50) -> list[ForecastSnapshotRecord]:
+    def forecast_snapshots(
+        self, info: Info, limit: int = 50, before: int | None = None
+    ) -> list[ForecastSnapshotSummary]:
         user = get_current_user(info)
-        return get_forecast_snapshots(limit, user["id"] if user else None)
+        return get_forecast_snapshots(limit, user["id"] if user else None, before)
+
+    @strawberry.field
+    def forecast_snapshot_points(self, info: Info, id: int) -> JSON | None:
+        user = get_current_user(info)
+        return get_forecast_snapshot_points(id, user["id"] if user else None)
 
     @strawberry.field
     def me(self, info: Info) -> User | None:

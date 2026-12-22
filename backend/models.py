@@ -135,3 +135,18 @@ class ForecastSnapshotRecord:
     points: JSON
     history_count: int
     user_id: str | None  # null for the automated daily archive - set only when a logged-in visitor saved it manually
+
+
+@strawberry.type
+class ForecastSnapshotSummary:
+    """A Forecast Snapshot without its points, for listing."""
+
+    id: int
+    created_at: str
+    model: str
+    model_params: JSON | None
+    history_count: int
+    user_id: str | None
+    first_point: JSON | None
+    last_point: JSON | None
+    point_count: int
