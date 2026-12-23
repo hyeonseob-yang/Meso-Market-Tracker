@@ -98,36 +98,21 @@ describe("listForecastSnapshots", () => {
       }),
     );
 
-    await expect(listForecastSnapshots()).resolves.toEqual({ snapshots: [], hasMore: false });
+    await expect(listForecastSnapshots(1)).resolves.toEqual({ snapshots: [], total: 0 });
   });
 
-  it("requests one row past the page and reports whether another page exists", async () => {
-    const rows = Array.from({ length: 21 }, (_, i) => ({ id: 100 - i }));
+  it("requests the page's 10 snapshots by offset and returns the total count", async () => {
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       status: 200,
-      json: () => Promise.resolve({ data: { forecastSnapshots: rows } }),
+      json: () => Promise.resolve({ data: { forecastSnapshots: [{ id: 1 }], forecastSnapshotCount: 78 } }),
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const page = await listForecastSnapshots(101);
+    const page = await listForecastSnapshots(3);
 
-    expect(JSON.parse(fetchMock.mock.calls[0][1].body).variables).toEqual({ limit: 21, before: 101 });
-    expect(page.snapshots).toHaveLength(20);
-    expect(page.hasMore).toBe(true);
-  });
-
-  it("reports no further page when the backend returns a short page", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({ data: { forecastSnapshots: [{ id: 1 }] } }),
-      }),
-    );
-
-    await expect(listForecastSnapshots()).resolves.toEqual({ snapshots: [{ id: 1 }], hasMore: false });
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).variables).toEqual({ limit: 10, offset: 20 });
+    expect(page).toEqual({ snapshots: [{ id: 1 }], total: 78 });
   });
 
   it("does not cache (reflects a just-completed mutation immediately)", async () => {
@@ -138,7 +123,7 @@ describe("listForecastSnapshots", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await listForecastSnapshots();
+    await listForecastSnapshots(1);
 
     expect(fetchMock.mock.calls[0][1].cache).toBe("no-store");
   });
@@ -152,7 +137,7 @@ describe("listForecastSnapshots", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await listForecastSnapshots();
+    await listForecastSnapshots(1);
 
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe("Bearer test-token");
   });
@@ -165,7 +150,7 @@ describe("listForecastSnapshots", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await listForecastSnapshots();
+    await listForecastSnapshots(1);
 
     expect(fetchMock.mock.calls[0][1].headers.Authorization).toBeUndefined();
   });

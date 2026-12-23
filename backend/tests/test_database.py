@@ -9,6 +9,7 @@ import pytest
 from psycopg2.extras import Json
 
 from database import (
+    count_forecast_snapshots,
     create_alert_subscription,
     delete_alert_subscription,
     delete_forecast_snapshot,
@@ -372,7 +373,7 @@ def test_get_forecast_snapshots_orders_by_created_at_desc_with_limit():
 
     sql, params = cur.execute.call_args[0]
     assert "ORDER BY created_at DESC, id DESC" in sql
-    assert params == (50,)
+    assert params == (50, 0)
 
 
 def test_get_forecast_snapshots_selects_a_summary_instead_of_points():
@@ -390,17 +391,36 @@ def test_get_forecast_snapshots_selects_a_summary_instead_of_points():
     assert (summary.first_point, summary.last_point, summary.point_count) == (first, last, 168)
 
 
-def test_get_forecast_snapshots_returns_only_older_snapshots_before_the_cursor():
+def test_get_forecast_snapshots_skips_the_offset():
     conn = MagicMock()
     cur = conn.cursor.return_value.__enter__.return_value
     cur.fetchall.return_value = []
 
     with patch("database._get_conn", return_value=conn):
-        get_forecast_snapshots(limit=21, user_id="user-123", before=7)
+        get_forecast_snapshots(limit=10, user_id="user-123", offset=20)
 
     sql, params = cur.execute.call_args[0]
-    assert "(created_at, id) < (SELECT created_at, id FROM forecast_snapshot WHERE id = %s)" in sql
-    assert params == ("user-123", 7, 21)
+    assert "LIMIT %s OFFSET %s" in sql
+    assert params == ("user-123", 10, 20)
+
+
+def test_count_forecast_snapshots_applies_the_visibility_rule():
+    conn = MagicMock()
+    cur = conn.cursor.return_value.__enter__.return_value
+    cur.fetchone.return_value = (80,)
+
+    with patch("database._get_conn", return_value=conn):
+        assert count_forecast_snapshots(user_id="user-123") == 80
+
+    sql, params = cur.execute.call_args[0]
+    assert "user_id IS NULL OR user_id = %s" in sql
+    assert params == ("user-123",)
+
+
+def test_count_forecast_snapshots_raises_on_connection_failure():
+    with patch("database._get_conn", side_effect=OSError("could not connect to server: Connection refused")):
+        with pytest.raises(RuntimeError, match="Unable to fetch forecast snapshots"):
+            count_forecast_snapshots()
 
 
 def test_get_forecast_snapshots_shows_only_userless_rows_when_logged_out():
@@ -414,7 +434,7 @@ def test_get_forecast_snapshots_shows_only_userless_rows_when_logged_out():
     sql, params = cur.execute.call_args[0]
     assert "user_id IS NULL" in sql
     assert "user_id = %s" not in sql
-    assert params == (50,)
+    assert params == (50, 0)
 
 
 def test_get_forecast_snapshots_shows_userless_and_own_rows_when_logged_in():
@@ -427,7 +447,7 @@ def test_get_forecast_snapshots_shows_userless_and_own_rows_when_logged_in():
 
     sql, params = cur.execute.call_args[0]
     assert "user_id IS NULL OR user_id = %s" in sql
-    assert params == ("user-123", 50)
+    assert params == ("user-123", 50, 0)
 
 
 def test_get_forecast_snapshots_raises_on_connection_failure():

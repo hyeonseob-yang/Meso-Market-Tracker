@@ -4,6 +4,7 @@ import { postToBackend } from "@/lib/backend";
 import { logError } from "@/lib/cloudwatch";
 import { createClient } from "@/lib/supabase/server";
 import type { ForecastPoint, PriceRow } from "./components/chartConfig";
+import { SNAPSHOTS_PAGE_SIZE } from "./components/snapshotPagination";
 
 const FORECAST_SNAPSHOT_SECRET_HEADER = "x-forecast-snapshot-secret";
 
@@ -31,8 +32,6 @@ export type ForecastSnapshotSummary = Omit<ForecastSnapshotRecord, "points"> & {
 // `points` and `history` are added only when a snapshot's chart is opened.
 export type ForecastSnapshot = ForecastSnapshotSummary & { points: ForecastPoint[]; history: PriceRow[] };
 
-const SNAPSHOTS_PAGE_SIZE = 20;
-
 const GENERIC_ERROR = "Something went wrong - try again.";
 
 const FORECAST_QUERY = `
@@ -40,10 +39,11 @@ const FORECAST_QUERY = `
 `;
 
 const FORECAST_SNAPSHOTS_QUERY = `
-  query ForecastSnapshots($limit: Int, $before: Int) {
-    forecastSnapshots(limit: $limit, before: $before) {
+  query ForecastSnapshots($limit: Int, $offset: Int) {
+    forecastSnapshots(limit: $limit, offset: $offset) {
       id createdAt model modelParams historyCount userId firstPoint lastPoint pointCount
     }
+    forecastSnapshotCount
   }
 `;
 
@@ -102,32 +102,36 @@ async function snapshotReadHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
-// Newest first, a page at a time. `before` is the id of the last snapshot already shown.
+// One page of snapshots, newest first, and how many the viewer can see in total.
 export async function listForecastSnapshots(
-  before?: number,
-): Promise<{ snapshots: ForecastSnapshotSummary[]; hasMore: boolean }> {
+  page: number,
+): Promise<{ snapshots: ForecastSnapshotSummary[]; total: number }> {
   const response = await fetch(`${process.env.BACKEND_URL}/price`, {
     method: "POST",
     headers: await snapshotReadHeaders(),
-    // One extra row shows whether another page exists.
-    body: JSON.stringify({ query: FORECAST_SNAPSHOTS_QUERY, variables: { limit: SNAPSHOTS_PAGE_SIZE + 1, before } }),
+    body: JSON.stringify({
+      query: FORECAST_SNAPSHOTS_QUERY,
+      variables: { limit: SNAPSHOTS_PAGE_SIZE, offset: (page - 1) * SNAPSHOTS_PAGE_SIZE },
+    }),
     cache: "no-store",
   });
 
   if (!response.ok) {
     await logError("backend error", response.status, await response.text());
-    return { snapshots: [], hasMore: false };
+    return { snapshots: [], total: 0 };
   }
 
   const { data, errors } = await response.json();
 
   if (errors || !data?.forecastSnapshots) {
     await logError("GraphQL errors:", errors);
-    return { snapshots: [], hasMore: false };
+    return { snapshots: [], total: 0 };
   }
 
-  const rows = data.forecastSnapshots as ForecastSnapshotSummary[];
-  return { snapshots: rows.slice(0, SNAPSHOTS_PAGE_SIZE), hasMore: rows.length > SNAPSHOTS_PAGE_SIZE };
+  return {
+    snapshots: data.forecastSnapshots as ForecastSnapshotSummary[],
+    total: data.forecastSnapshotCount as number,
+  };
 }
 
 // Null if the snapshot can't be loaded or isn't visible to the viewer.

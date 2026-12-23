@@ -7,6 +7,7 @@ from strawberry.types import Info
 
 from auth import get_current_user
 from database import (
+    count_forecast_snapshots,
     create_alert_subscription as db_create_alert_subscription,
     delete_alert_subscription as db_delete_alert_subscription,
     delete_forecast_snapshot as db_delete_forecast_snapshot,
@@ -166,11 +167,14 @@ class Query:
         return get_forecast_cache()
 
     @strawberry.field
-    def forecast_snapshots(
-        self, info: Info, limit: int = 50, before: int | None = None
-    ) -> list[ForecastSnapshotSummary]:
+    def forecast_snapshots(self, info: Info, limit: int = 50, offset: int = 0) -> list[ForecastSnapshotSummary]:
         user = get_current_user(info)
-        return get_forecast_snapshots(limit, user["id"] if user else None, before)
+        return get_forecast_snapshots(limit, user["id"] if user else None, offset)
+
+    @strawberry.field
+    def forecast_snapshot_count(self, info: Info) -> int:
+        user = get_current_user(info)
+        return count_forecast_snapshots(user["id"] if user else None)
 
     @strawberry.field
     def forecast_snapshot_points(self, info: Info, id: int) -> JSON | None:

@@ -400,13 +400,21 @@ def test_forecast_snapshots_query_returns_empty_list(mock_get, client):
 @patch("schema.get_forecast_snapshots", return_value=[])
 def test_forecast_snapshots_query_passes_no_user_id_when_logged_out(mock_get, client):
     gql(client, FORECAST_SNAPSHOTS_QUERY)
-    mock_get.assert_called_once_with(50, None, None)
+    mock_get.assert_called_once_with(50, None, 0)
 
 
 @patch("schema.get_forecast_snapshots", return_value=[])
-def test_forecast_snapshots_query_passes_before_cursor(mock_get, client):
-    gql(client, "query { forecastSnapshots(limit: 21, before: 7) { id } }")
-    mock_get.assert_called_once_with(21, None, 7)
+def test_forecast_snapshots_query_passes_offset(mock_get, client):
+    gql(client, "query { forecastSnapshots(limit: 10, offset: 20) { id } }")
+    mock_get.assert_called_once_with(10, None, 20)
+
+
+@patch("schema.count_forecast_snapshots", return_value=80)
+def test_forecast_snapshot_count_query_returns_the_visible_count(mock_count, client):
+    response = gql(client, "query { forecastSnapshotCount }")
+    body = json.loads(response.data)
+    assert body["data"]["forecastSnapshotCount"] == 80
+    mock_count.assert_called_once_with(None)
 
 
 @patch("schema.get_forecast_snapshots", return_value=[])
@@ -419,7 +427,7 @@ def test_forecast_snapshots_query_passes_user_id_when_logged_in(mock_get, client
         headers={"x-record-price-secret": TEST_SECRET, "Authorization": f"Bearer {token}"},
     )
     assert response.status_code == 200
-    mock_get.assert_called_once_with(50, "user-123", None)
+    mock_get.assert_called_once_with(50, "user-123", 0)
 
 
 @patch("schema.get_forecast_snapshot_points", return_value=SAMPLE_FORECAST.points)

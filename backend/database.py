@@ -310,29 +310,41 @@ def _snapshot_visibility(user_id: str | None) -> tuple[str, tuple]:
 
 
 def get_forecast_snapshots(
-    limit: int = 50, user_id: str | None = None, before: int | None = None
+    limit: int = 50, user_id: str | None = None, offset: int = 0
 ) -> list[ForecastSnapshotSummary]:
-    """Newest first. `before` is a snapshot id: only snapshots older than it are returned."""
+    """Newest first, skipping the first `offset`."""
     where, params = _snapshot_visibility(user_id)
-    if before is not None:
-        where += " AND (created_at, id) < (SELECT created_at, id FROM forecast_snapshot WHERE id = %s)"
-        params += (before,)
     sql = f"""
         SELECT id, created_at, model, model_params, history_count, user_id,
                points->0, points->-1, jsonb_array_length(points)
         FROM forecast_snapshot
         WHERE {where}
         ORDER BY created_at DESC, id DESC
-        LIMIT %s
+        LIMIT %s OFFSET %s
     """
 
     try:
         conn = _get_conn()
         with conn.cursor() as cur:
-            cur.execute(sql, params + (limit,))
+            cur.execute(sql, params + (limit, offset))
             return [_row_to_forecast_snapshot_summary(row) for row in cur.fetchall()]
     except (Exception, psycopg2.DatabaseError) as error:
         logger.error("get_forecast_snapshots failed: %s", _sanitize(str(error)))
+        raise RuntimeError("Unable to fetch forecast snapshots right now.") from error
+
+
+def count_forecast_snapshots(user_id: str | None = None) -> int:
+    """How many snapshots `user_id` can see."""
+    where, params = _snapshot_visibility(user_id)
+    sql = f"SELECT count(*) FROM forecast_snapshot WHERE {where}"
+
+    try:
+        conn = _get_conn()
+        with conn.cursor() as cur:
+            cur.execute(sql, params)
+            return cur.fetchone()[0]
+    except (Exception, psycopg2.DatabaseError) as error:
+        logger.error("count_forecast_snapshots failed: %s", _sanitize(str(error)))
         raise RuntimeError("Unable to fetch forecast snapshots right now.") from error
 
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { format } from "date-fns";
 
 import { fetchPrices } from "../actions";
@@ -14,7 +14,9 @@ import {
 import type { ForecastPoint, PriceRow } from "./chartConfig";
 import ConfirmDeleteButton from "./confirmDeleteButton";
 import LoadingText from "./loadingText";
+import PageControl from "./pageControl";
 import SnapshotChart from "./snapshotChart";
+import { clampPage, pageCount, snapshotsHref } from "./snapshotPagination";
 import {
   actualForSnapshot,
   historyForSnapshot,
@@ -27,14 +29,18 @@ import {
 
 export default function SnapshotsList({
   initialSnapshots,
-  initialHasMore,
+  initialTotal,
+  initialPage,
 }: {
   initialSnapshots: ForecastSnapshotSummary[];
-  initialHasMore: boolean;
+  initialTotal: number;
+  initialPage: number;
 }) {
-  const [snapshots, setSnapshots] = useState(initialSnapshots);
-  const [hasMore, setHasMore] = useState(initialHasMore);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [view, setView] = useState({ page: initialPage, snapshots: initialSnapshots, total: initialTotal });
+  const [pageLoading, setPageLoading] = useState(false);
+  // Only the latest page request is shown, if pages are changed quickly.
+  const latestPageRequest = useRef(0);
+  const listTop = useRef<HTMLHeadingElement>(null);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
   const [deleteError, setDeleteError] = useState<{ id: number; message: string | null } | null>(null);
@@ -74,12 +80,38 @@ export default function SnapshotsList({
     fetchForecastSnapshotPoints(id).then((points) => setPointsById((byId) => ({ ...byId, [id]: points })));
   }
 
-  async function handleLoadMore() {
-    setIsLoadingMore(true);
-    const page = await listForecastSnapshots(snapshots[snapshots.length - 1]?.id);
-    setSnapshots((existing) => [...existing, ...page.snapshots]);
-    setHasMore(page.hasMore);
-    setIsLoadingMore(false);
+  const loadPage = useCallback(async (requested: number) => {
+    const request = ++latestPageRequest.current;
+    setPageLoading(true);
+    let page = requested;
+    let result = await listForecastSnapshots(page);
+    // Past the end, e.g. after deleting the only snapshot on the last page.
+    if (page > pageCount(result.total) && request === latestPageRequest.current) {
+      page = pageCount(result.total);
+      window.history.replaceState(null, "", snapshotsHref(page));
+      result = await listForecastSnapshots(page);
+    }
+    if (request !== latestPageRequest.current) return;
+    setView({ page, snapshots: result.snapshots, total: result.total });
+    setExpandedId(null);
+    setPageLoading(false);
+  }, []);
+
+  // The browser's Back and Forward buttons move between pages.
+  useEffect(() => {
+    function handlePopState() {
+      loadPage(clampPage(new URLSearchParams(window.location.search).get("page"), Number.MAX_SAFE_INTEGER));
+    }
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [loadPage]);
+
+  function goToPage(target: number) {
+    const page = clampPage(target, pageCount(view.total));
+    if (page === view.page) return;
+    window.history.pushState(null, "", snapshotsHref(page));
+    listTop.current?.scrollIntoView({ block: "start" });
+    loadPage(page);
   }
 
   async function handleDelete(id: number) {
@@ -88,8 +120,8 @@ export default function SnapshotsList({
     const { ok, error } = await deleteForecastSnapshot(id);
     setDeletingId(null);
     if (ok) {
-      setSnapshots((existing) => existing.filter((s) => s.id !== id));
-      if (expandedId === id) setExpandedId(null);
+      // Reloading the page pulls the next snapshot up, so the page stays full.
+      await loadPage(view.page);
     } else {
       setDeleteError({ id, message: error });
     }
@@ -107,7 +139,7 @@ export default function SnapshotsList({
   // Null while a fetch is filling in readings the expanded snapshot needs.
   const allPrices = pricesLoading ? null : prices;
 
-  if (snapshots.length === 0) {
+  if (view.total === 0) {
     return (
       <div>
         <h2 className="text-lg font-medium text-gray-900">Forecast Snapshots</h2>
@@ -121,9 +153,11 @@ export default function SnapshotsList({
 
   return (
     <div>
-      <h2 className="mb-4 text-lg font-medium text-gray-900">Forecast Snapshots</h2>
-      <div className="space-y-3">
-        {snapshots.map((snapshot) => {
+      <h2 ref={listTop} className="mb-4 text-lg font-medium text-gray-900">
+        Forecast Snapshots
+      </h2>
+      <div className={`space-y-3 ${pageLoading ? "opacity-50" : ""}`}>
+        {view.snapshots.map((snapshot) => {
           const first = snapshot.firstPoint;
           const last = snapshot.lastPoint;
           const isExpanded = expandedId === snapshot.id;
@@ -185,16 +219,7 @@ export default function SnapshotsList({
           );
         })}
       </div>
-      {hasMore && (
-        <button
-          type="button"
-          onClick={handleLoadMore}
-          disabled={isLoadingMore}
-          className="mt-4 rounded bg-white px-3 py-1 text-sm font-medium text-gray-700 hover:bg-gray-200 disabled:opacity-50"
-        >
-          {isLoadingMore ? "Loading…" : "Load more"}
-        </button>
-      )}
+      <PageControl page={view.page} pageCount={pageCount(view.total)} onChange={goToPage} />
     </div>
   );
 }
