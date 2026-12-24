@@ -53,6 +53,10 @@ _Avoid_: scraper, feed, bot
 The model's current projection of the Average over the coming hours, with confidence bands; refreshed hourly.
 _Avoid_: prediction, projection
 
+**Fallback Forecast**:
+A Forecast made with a simple straight-line trend because the usual model couldn't be used.
+_Avoid_: naive forecast, drift forecast
+
 **Forecast Snapshot**:
 A frozen copy of the Forecast as it stood at one moment, kept so it can later be compared against the Price Readings that actually arrived.
 _Avoid_: saved prediction, backup
@@ -127,5 +131,5 @@ A repeat notification sent once a day while a Price Alert stays Triggered.
 The state of a Price Alert once the Average is back within its Thresholds; the next time it becomes Triggered notifies immediately.
 
 **Health Alert**:
-A message to the site owner when the Tracker or Collector appears broken: no new Price Readings, a stale Forecast, a missing Archived Snapshot, News Posts no longer being collected, or the Tracker failing to respond.
+A message to the site owner when the Tracker or Collector appears broken: no new Price Readings, a stale Forecast, a Fallback Forecast, a missing Archived Snapshot, News Posts no longer being collected, or the Tracker failing to respond.
 _Avoid_: watchdog alert, staleness alert
