@@ -57,6 +57,7 @@ resource "aws_lambda_function" "backend" {
       SUPABASE_URL                  = var.supabase_url
       WATCHDOG_SECRET               = var.watchdog_secret
       AWS_LWA_PASS_THROUGH_PATH     = "/internal/trigger"
+      AWS_LWA_ERROR_STATUS_CODES    = "500"
       GRAPHQL_INTROSPECTION_ENABLED = "false"
     }
   }

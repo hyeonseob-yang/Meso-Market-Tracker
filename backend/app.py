@@ -46,7 +46,9 @@ def internal_trigger():
         from forecasting import compute_forecast
 
         forecast = compute_forecast()
-        upsert_forecast_cache(forecast.model, forecast.model_params, forecast.points, forecast.history_count)
+        upsert_forecast_cache(
+            forecast.model, forecast.model_params, forecast.points, forecast.history_count, forecast.fallback_reason
+        )
     elif action == "snapshot_daily":
         cached = get_forecast_cache()
         if cached is None:

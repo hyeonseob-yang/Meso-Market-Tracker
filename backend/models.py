@@ -40,6 +40,8 @@ class Forecast:
     points: JSON  # list[{datetime, predicted, lower, upper}]
     history_count: int  # how many training records were used (notes='manual' already excluded)
     updated_at: str | None = None  # only set when read back from the cache (get_forecast_cache)
+    fallback_reason: str | None = None  # set only for a Fallback Forecast; see forecasting.FALLBACK_*
+    model_since: str | None = None  # when model or fallback_reason last changed; only set when read back
 
 
 @strawberry.type

@@ -1,6 +1,7 @@
 """Health Alerts for the Tracker (stale Price Readings, Forecast, Archived
-Snapshot, news scrape; repeated until resolved) plus users' Price Alerts. Stdlib only -
-deployed as a plain zip rather than a container image."""
+Snapshot, news scrape, Fallback Forecast from a model failure; repeated until
+resolved) plus users' Price Alerts. Stdlib only - deployed as a plain zip
+rather than a container image."""
 
 import json
 import os
@@ -36,9 +37,14 @@ SHOW_DAYS_AFTER_HOURS = 48
 NEWS_SCRAPE_STALE_AFTER_MINUTES = 25 * MINUTES_PER_HOUR
 # Sale News Posts normally come weekly; 9 days is the longest normal gap seen.
 NEWS_SALE_POST_STALE_AFTER_DAYS = 14
+FALLBACK_REPEAT_MINUTES = REMINDER_INTERVAL_MINUTES
+# Fallback reasons that mean the usual model failed, by the step that failed.
+# A Fallback Forecast from too little history isn't alerted: only waiting fixes it.
+FAILED_MODEL_STEPS = {"fit_failed": "fit", "predict_failed": "predict"}
 
 QUERY = (
-    '{"query": "{ latestPrices(limit: 2) { datetime average } forecast { updatedAt } '
+    '{"query": "{ latestPrices(limit: 2) { datetime average } '
+    "forecast { updatedAt fallbackReason modelSince } "
     'forecastSnapshots(limit: 1) { createdAt } newsScrapeStatus { lastSucceededAt latestSalePostAt } }"}'
 )
 
@@ -122,6 +128,21 @@ def _check_forecast(data: dict) -> None:
             _notify(f"Meso Market: forecast cache hasn't refreshed in {age:.0f} min.")
         else:
             _notify(f"Meso Market: forecast cache still stale after {_duration(age)}.")
+
+    step = FAILED_MODEL_STEPS.get(forecast.get("fallbackReason"))
+    if step is None:
+        return
+    model_since = datetime.fromisoformat(forecast["modelSince"])
+    fallback_age = (datetime.now(timezone.utc) - model_since).total_seconds() / SECONDS_PER_MINUTE
+    # One hourly check falls in each window, so no state is needed (see _stale_alert_due).
+    if fallback_age % FALLBACK_REPEAT_MINUTES < HOURLY_CHECK_MINUTES:
+        if fallback_age < HOURLY_CHECK_MINUTES:
+            _notify(f"Meso Market: forecast is a Fallback Forecast - AutoETS {step} failed. Check the backend logs.")
+        else:
+            _notify(
+                f"Meso Market: forecast still a Fallback Forecast after {_duration(fallback_age)} "
+                f"(AutoETS {step} failed)."
+            )
 
 
 def _check_snapshot(data: dict) -> None:

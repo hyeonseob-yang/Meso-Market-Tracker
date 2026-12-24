@@ -234,6 +234,20 @@ def test_upsert_forecast_cache_wraps_jsonb_columns():
     assert isinstance(params[1], Json)
     assert isinstance(params[2], Json)
     assert params[3] == 240
+    assert params[4] is None
+
+
+def test_upsert_forecast_cache_passes_fallback_reason_and_keeps_model_since_when_unchanged():
+    conn = MagicMock()
+    cur = conn.cursor.return_value.__enter__.return_value
+
+    with patch("database._get_conn", return_value=conn):
+        upsert_forecast_cache("NaiveForecaster", None, [], 0, "fit_failed")
+
+    sql, params = cur.execute.call_args[0]
+    assert params[4] == "fit_failed"
+    assert "forecast_cache.fallback_reason IS NOT DISTINCT FROM EXCLUDED.fallback_reason" in sql
+    assert "THEN forecast_cache.model_since" in sql
 
 
 def test_upsert_forecast_cache_passes_plain_none_when_model_params_absent():
@@ -278,7 +292,15 @@ def test_get_forecast_cache_returns_none_when_no_row():
 def test_get_forecast_cache_returns_forecast_when_row_present():
     conn = MagicMock()
     cur = conn.cursor.return_value.__enter__.return_value
-    cur.fetchone.return_value = ("AutoETS", {"sp": 24}, [{"datetime": "x"}], 240, "2026-10-13T06:09:45+00:00")
+    cur.fetchone.return_value = (
+        "AutoETS",
+        {"sp": 24},
+        [{"datetime": "x"}],
+        240,
+        "2026-10-13T06:09:45+00:00",
+        "fit_failed",
+        "2026-10-12T06:09:45+00:00",
+    )
 
     with patch("database._get_conn", return_value=conn):
         forecast = get_forecast_cache()
@@ -288,6 +310,8 @@ def test_get_forecast_cache_returns_forecast_when_row_present():
     assert forecast.points == [{"datetime": "x"}]
     assert forecast.history_count == 240
     assert forecast.updated_at == "2026-10-13T06:09:45+00:00"
+    assert forecast.fallback_reason == "fit_failed"
+    assert forecast.model_since == "2026-10-12T06:09:45+00:00"
 
 
 def test_get_forecast_cache_raises_on_connection_failure():

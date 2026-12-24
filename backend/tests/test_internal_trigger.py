@@ -12,6 +12,7 @@ SAMPLE_FORECAST = SimpleNamespace(
     model_params={"sp": 24},
     points=[{"datetime": "x"}],
     history_count=240,
+    fallback_reason=None,
 )
 
 
@@ -54,7 +55,7 @@ def test_precompute_action_calls_compute_and_upsert(mock_compute, mock_upsert, c
     response = post(client, {"secret": TEST_SECRET, "action": "precompute"})
     assert response.status_code == 200
     mock_compute.assert_called_once()
-    mock_upsert.assert_called_once_with("AutoETS", {"sp": 24}, [{"datetime": "x"}], 240)
+    mock_upsert.assert_called_once_with("AutoETS", {"sp": 24}, [{"datetime": "x"}], 240, None)
 
 
 @patch("app.insert_forecast_snapshot")

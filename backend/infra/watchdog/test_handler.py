@@ -234,6 +234,64 @@ def test_missing_forecast_notifies():
     assert "no forecast has been computed yet" in notifications[0]
 
 
+# Ages of modelSince each health check sees, when the fallback started at a :10 precompute.
+FALLBACK_AGE_FIRST_CHECK = FORECAST_CHECK_LAG_MINUTES
+FALLBACK_AGE_NEXT_CHECK = FALLBACK_AGE_FIRST_CHECK + handler.HOURLY_CHECK_MINUTES
+FALLBACK_AGE_FIRST_REMINDER = FALLBACK_AGE_FIRST_CHECK + MINUTES_PER_DAY
+FALLBACK_AGE_FIFTH_REMINDER = FALLBACK_AGE_FIRST_CHECK + 5 * MINUTES_PER_DAY
+
+
+def _run_fallback(fallback_reason, model_since_age_minutes):
+    """Health check against a fresh Forecast with the given fallback reason."""
+    now = datetime.now(timezone.utc)
+    forecast = {
+        "updatedAt": (now - timedelta(minutes=FORECAST_CHECK_LAG_MINUTES)).isoformat(),
+        "fallbackReason": fallback_reason,
+        "modelSince": (now - timedelta(minutes=model_since_age_minutes)).isoformat(),
+    }
+    response = {
+        "data": {
+            "latestPrices": _rows(30, 90),
+            "forecast": forecast,
+            "forecastSnapshots": _snapshots(60),
+            "newsScrapeStatus": _news_status(),
+        }
+    }
+    return _run(None, checks="health", response=response)
+
+
+@pytest.mark.parametrize("reason, step", [("fit_failed", "fit"), ("predict_failed", "predict")])
+def test_fallback_forecast_from_model_failure_notifies_at_first_check(reason, step):
+    notifications = _run_fallback(reason, FALLBACK_AGE_FIRST_CHECK)
+    assert len(notifications) == 1
+    assert f"Fallback Forecast - AutoETS {step} failed" in notifications[0]
+
+
+def test_fallback_forecast_at_next_check_does_not_renotify():
+    assert _run_fallback("fit_failed", FALLBACK_AGE_NEXT_CHECK) == []
+
+
+def test_fallback_forecast_reminds_once_a_day():
+    notifications = _run_fallback("predict_failed", FALLBACK_AGE_FIRST_REMINDER)
+    assert len(notifications) == 1
+    assert "still a Fallback Forecast after 24 hours (AutoETS predict failed)" in notifications[0]
+
+
+def test_fallback_forecast_after_days_keeps_reminding():
+    notifications = _run_fallback("fit_failed", FALLBACK_AGE_FIFTH_REMINDER)
+    assert len(notifications) == 1
+    assert "still a Fallback Forecast after 5.0 days" in notifications[0]
+
+
+@pytest.mark.parametrize("age", [FALLBACK_AGE_FIRST_CHECK, FALLBACK_AGE_FIRST_REMINDER])
+def test_fallback_forecast_from_too_little_history_does_not_notify(age):
+    assert _run_fallback("too_little_history", age) == []
+
+
+def test_usual_model_forecast_does_not_notify():
+    assert _run_fallback(None, FALLBACK_AGE_FIRST_CHECK) == []
+
+
 def test_healthy_snapshot_sends_no_notification():
     assert _run(_rows(30, 90), snapshot_age_minutes=SNAPSHOT_CHECK_LAG_MINUTES, checks="snapshot") == []
 

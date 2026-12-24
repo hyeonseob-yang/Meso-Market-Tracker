@@ -2,8 +2,16 @@ from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 import pytest
+from sktime.forecasting.naive import NaiveForecaster
 
-from forecasting import MIN_DATA_POINTS_FOR_AUTOETS, compute_forecast, resample_hourly
+from forecasting import (
+    FALLBACK_FIT_FAILED,
+    FALLBACK_PREDICT_FAILED,
+    FALLBACK_TOO_LITTLE_HISTORY,
+    MIN_DATA_POINTS_FOR_AUTOETS,
+    compute_forecast,
+    resample_hourly,
+)
 from models import PriceRecord
 
 
@@ -108,6 +116,7 @@ def test_compute_forecast_falls_back_to_naive_below_min_points(mock_get):
     forecast = compute_forecast()
 
     assert forecast.model == "NaiveForecaster"
+    assert forecast.fallback_reason == FALLBACK_TOO_LITTLE_HISTORY
 
 
 @patch("forecasting.AutoETS", side_effect=RuntimeError("mocked - a real degenerate-series crash is slow to reproduce"))
@@ -118,7 +127,37 @@ def test_compute_forecast_falls_back_cleanly_on_degenerate_series(mock_get, mock
     forecast = compute_forecast()
 
     assert forecast.model == "NaiveForecaster"
+    assert forecast.fallback_reason == FALLBACK_FIT_FAILED
     assert len(forecast.points) > 0
+
+
+@patch("forecasting.AutoETS")
+@patch("forecasting.get_forecast_training_prices")
+def test_compute_forecast_falls_back_when_predict_fails(mock_get, mock_autoets):
+    mock_get.return_value = _hourly_records(MIN_DATA_POINTS_FOR_AUTOETS + 24)
+    mock_autoets.return_value.predict.side_effect = RuntimeError("mocked predict failure")
+
+    forecast = compute_forecast()
+
+    assert forecast.model == "NaiveForecaster"
+    assert forecast.fallback_reason == FALLBACK_PREDICT_FAILED
+    assert len(forecast.points) > 0
+
+
+@patch("forecasting.AutoETS")
+@patch("forecasting.get_forecast_training_prices")
+def test_compute_forecast_has_no_fallback_reason_when_autoets_succeeds(mock_get, mock_autoets):
+    records = _hourly_records(MIN_DATA_POINTS_FOR_AUTOETS + 24)
+    mock_get.return_value = records
+    # Stand in for a real fit: the drift model's output has the same shape.
+    stand_in = NaiveForecaster(strategy="drift").fit(resample_hourly(records))
+    mock_autoets.return_value.predict.side_effect = stand_in.predict
+    mock_autoets.return_value.predict_interval.side_effect = stand_in.predict_interval
+
+    forecast = compute_forecast()
+
+    assert forecast.model.startswith("AutoETS")
+    assert forecast.fallback_reason is None
 
 
 @patch("forecasting.get_forecast_training_prices")
