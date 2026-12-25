@@ -680,7 +680,10 @@ def test_create_alert_subscription_scopes_to_the_logged_in_user(mock_create, cli
     mock_create.assert_called_once_with("user-456", vars["webhookUrl"], "Test", None, None)
 
 
-@patch("schema.db_create_alert_subscription", side_effect=ValueError("You already have an alert on that webhook - edit it instead."))
+@patch(
+    "schema.db_create_alert_subscription",
+    side_effect=ValueError("You already have an alert on that webhook - edit it instead."),
+)
 def test_create_alert_subscription_surfaces_duplicate_webhook_error(mock_create, client):
     vars = {"webhookUrl": "https://discord.com/api/webhooks/123/abc", "name": "Test"}
     response = _gql_as_user(client, CREATE_ALERT_SUBSCRIPTION_MUTATION, vars)
@@ -836,7 +839,9 @@ PATCH_NOTES_POST = NewsPost(
         )
     ],
     event_groups=[
-        EventGroup(id=5, name="Burning Events", start_at="2026-11-11T00:00:00+00:00", end_at="2027-02-09T23:59:00+00:00")
+        EventGroup(
+            id=5, name="Burning Events", start_at="2026-11-11T00:00:00+00:00", end_at="2027-02-09T23:59:00+00:00"
+        )
     ],
 )
 
@@ -868,7 +873,12 @@ def test_news_posts_query_exposes_event_groups(mock_get, client):
     [post] = body["data"]["newsPosts"]
     assert post["gameEvents"][0]["eventGroupId"] == 5
     assert post["eventGroups"] == [
-        {"id": 5, "name": "Burning Events", "startAt": "2026-11-11T00:00:00+00:00", "endAt": "2027-02-09T23:59:00+00:00"}
+        {
+            "id": 5,
+            "name": "Burning Events",
+            "startAt": "2026-11-11T00:00:00+00:00",
+            "endAt": "2027-02-09T23:59:00+00:00",
+        }
     ]
 
 

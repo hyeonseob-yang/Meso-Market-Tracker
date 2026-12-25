@@ -135,9 +135,7 @@ class Query:
         return "ok"
 
     @strawberry.field
-    def prices(
-        self, since: str | None = None, until: str | None = None, limit: int = 10000
-    ) -> list[PriceRecord]:
+    def prices(self, since: str | None = None, until: str | None = None, limit: int = 10000) -> list[PriceRecord]:
         _parse_datetime_arg("since", since)
         _parse_datetime_arg("until", until)
         return get_prices(limit, since, until)

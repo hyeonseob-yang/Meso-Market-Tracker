@@ -104,9 +104,7 @@ def _check_prices(data: dict) -> None:
         if age < STALE_FIRST_ALERT_UNTIL_MINUTES:
             _notify(f"Meso Market: no new row for {age:.0f} min (last at {latest:%H:%M} UTC).")
         else:
-            _notify(
-                f"Meso Market: still no new row after {_duration(age)} (last at {latest:%Y-%m-%d %H:%M} UTC)."
-            )
+            _notify(f"Meso Market: still no new row after {_duration(age)} (last at {latest:%Y-%m-%d %H:%M} UTC).")
     elif age < STALE_AFTER_MINUTES and gap is not None and gap >= MISSED_READING_GAP_MINUTES:
         _notify(f"Meso Market: collection resumed after a {_duration(gap)} gap.")
 

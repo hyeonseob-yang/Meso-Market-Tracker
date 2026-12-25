@@ -93,9 +93,7 @@ def test_compute_forecast_points_are_structurally_valid(mock_get, mock_autoets):
     # Output-assembly code under test doesn't depend on which model
     # produced predict()/predict_interval(), so forcing the Naive path
     # still covers it.
-    mock_get.return_value = _hourly_records(
-        MIN_DATA_POINTS_FOR_AUTOETS + 24, value_fn=lambda i: 1000.0 + i * 0.05
-    )
+    mock_get.return_value = _hourly_records(MIN_DATA_POINTS_FOR_AUTOETS + 24, value_fn=lambda i: 1000.0 + i * 0.05)
 
     forecast = compute_forecast()
 

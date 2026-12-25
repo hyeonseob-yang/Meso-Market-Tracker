@@ -131,9 +131,7 @@ def _row_to_record(row) -> PriceRecord:
     )
 
 
-def get_prices(
-    limit: int = 10000, since: str | None = None, until: str | None = None
-) -> list[PriceRecord]:
+def get_prices(limit: int = 10000, since: str | None = None, until: str | None = None) -> list[PriceRecord]:
     conditions = []
     params: list = []
     if since is not None:

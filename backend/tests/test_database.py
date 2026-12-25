@@ -507,8 +507,6 @@ def test_get_forecast_snapshot_points_returns_none_when_not_visible():
     assert params == (3,)
 
 
-
-
 def test_delete_forecast_snapshot_returns_true_when_row_deleted():
     conn = MagicMock()
     cur = conn.cursor.return_value.__enter__.return_value

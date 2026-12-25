@@ -374,14 +374,28 @@ def _price_rows(*averages):
     return [{"average": a} for a in averages]
 
 
-def _sub(id=1, webhook_url="https://discord.com/api/webhooks/1/a", name="Test", high=None, low=None, last_alerted_minutes_ago=None):
+def _sub(
+    id=1,
+    webhook_url="https://discord.com/api/webhooks/1/a",
+    name="Test",
+    high=None,
+    low=None,
+    last_alerted_minutes_ago=None,
+):
     """A subscription dict shaped like get_alert_subscriptions()'s output.
     last_alerted_minutes_ago=None means never alerted (the usual case for a
     freshly created subscription)."""
     last_alerted_at = None
     if last_alerted_minutes_ago is not None:
         last_alerted_at = (datetime.now(timezone.utc) - timedelta(minutes=last_alerted_minutes_ago)).isoformat()
-    return {"id": id, "webhook_url": webhook_url, "name": name, "high": high, "low": low, "last_alerted_at": last_alerted_at}
+    return {
+        "id": id,
+        "webhook_url": webhook_url,
+        "name": name,
+        "high": high,
+        "low": low,
+        "last_alerted_at": last_alerted_at,
+    }
 
 
 def _run_breakpoints(rows, subscriptions):

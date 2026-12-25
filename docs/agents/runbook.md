@@ -14,10 +14,11 @@ How to run, test and deploy each part. Read before running anything locally, run
 |---|---|
 | Backend | `cd backend && .venv/bin/python -m pytest -q` |
 | Watchdog | `cd backend && .venv/bin/python -m pytest -q infra/watchdog` |
+| Backend format | `cd backend && .venv/bin/black --check .` |
 | Frontend | `cd frontend && npm test` |
 | Frontend lint and format | `cd frontend && npm run lint && npx prettier --check src` |
 
-The backend has no enforced formatter, so match the surrounding code.
+CI fails on unformatted backend code. Run `.venv/bin/black .` from `backend` to fix it.
 
 ## Deploy
 

@@ -71,7 +71,10 @@ def test_save_news_post_stores_each_event_group_once_and_links_its_game_events()
         save_news_post(47132, "v.272", "update", PUBLISHED, "https://example.com/47132", [burning, blink, CUBES], 3)
 
     calls = cur.execute.call_args_list[3:]
-    assert calls[0].args == ("INSERT INTO event_group(news_post_id, name) VALUES(%s, %s) RETURNING id", (47132, "Burning Events"))
+    assert calls[0].args == (
+        "INSERT INTO event_group(news_post_id, name) VALUES(%s, %s) RETURNING id",
+        (47132, "Burning Events"),
+    )
     assert [call.args[1][-1] for call in calls[1:]] == [9, 9, None]
 
 

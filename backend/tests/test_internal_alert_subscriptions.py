@@ -48,7 +48,9 @@ def test_correct_secret_returns_every_subscription(mock_get, client):
 
 
 def post_notified(client, id, notified, headers=None):
-    return client.post(f"/internal/alert-subscriptions/{id}/notified", json={"notified": notified}, headers=headers or {})
+    return client.post(
+        f"/internal/alert-subscriptions/{id}/notified", json={"notified": notified}, headers=headers or {}
+    )
 
 
 def test_notified_rejects_missing_secret(client):
