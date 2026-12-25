@@ -1,0 +1,19 @@
+{
+  "attribution": {
+    "commit": ""
+  },
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" && git add -A 2>/dev/null && if ! git diff --cached --quiet 2>/dev/null; then STAT=$(git diff --cached --stat 2>/dev/null); git commit -m \"WIP: ${STAT}\" 2>/dev/null && PATCH=$(git diff HEAD~1 2>/dev/null | head -150); MSG=$(printf 'You are generating a git commit message. Rules: output ONLY a single line with the commit message, imperative mood, max 72 chars. No explanation, no preamble, no quotes.\\n\\nChanged files:\\n%s\\n\\nDiff (truncated):\\n%s' \"$STAT\" \"$PATCH\" | claude --print 2>/dev/null | tail -1 | tr -d '\"'); if [ -n \"$MSG\" ]; then git commit --amend -m \"$MSG\" 2>/dev/null; fi; fi || true",
+            "timeout": 60,
+            "statusMessage": "Auto-committing changes..."
+          }
+        ]
+      }
+    ]
+  }
+}
