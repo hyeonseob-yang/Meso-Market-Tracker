@@ -16,7 +16,6 @@ WATCHDOG_SECRET = os.environ["WATCHDOG_SECRET"]
 # One external heartbeat check per scheduled run, keyed by the event's `checks` value.
 HEARTBEAT_URLS = {
     "prices": os.environ["HEARTBEAT_URL_PRICES"],
-    "health": os.environ["HEARTBEAT_URL_HEALTH"],
     "snapshot": os.environ["HEARTBEAT_URL_SNAPSHOT"],
 }
 
@@ -37,7 +36,6 @@ SHOW_DAYS_AFTER_HOURS = 48
 NEWS_SCRAPE_STALE_AFTER_MINUTES = 25 * MINUTES_PER_HOUR
 # Sale News Posts normally come weekly; 9 days is the longest normal gap seen.
 NEWS_SALE_POST_STALE_AFTER_DAYS = 14
-FALLBACK_REPEAT_MINUTES = REMINDER_INTERVAL_MINUTES
 # Fallback reasons that mean the usual model failed, by the step that failed.
 # A Fallback Forecast from too little history isn't alerted: only waiting fixes it.
 FAILED_MODEL_STEPS = {"fit_failed": "fit", "predict_failed": "predict"}
@@ -109,7 +107,13 @@ def _check_prices(data: dict) -> None:
         _notify(f"Meso Market: collection resumed after a {_duration(gap)} gap.")
 
 
+def _is_from_today(timestamp: str) -> bool:
+    """Today in UTC, the day the daily jobs run on."""
+    return datetime.fromisoformat(timestamp).astimezone(timezone.utc).date() == datetime.now(timezone.utc).date()
+
+
 def _check_forecast(data: dict) -> None:
+    """Checked once a day, so every check alerts for as long as the problem lasts."""
     forecast = data.get("forecast")
 
     if forecast is None:
@@ -118,29 +122,22 @@ def _check_forecast(data: dict) -> None:
         _notify("Meso Market: no forecast has been computed yet.")
         return
 
-    updated_at = datetime.fromisoformat(forecast["updatedAt"])
-    age = (datetime.now(timezone.utc) - updated_at).total_seconds() / SECONDS_PER_MINUTE
+    now = datetime.now(timezone.utc)
 
-    if _stale_alert_due(age):
-        if age < STALE_FIRST_ALERT_UNTIL_MINUTES:
-            _notify(f"Meso Market: forecast cache hasn't refreshed in {age:.0f} min.")
-        else:
-            _notify(f"Meso Market: forecast cache still stale after {_duration(age)}.")
+    if not _is_from_today(forecast["updatedAt"]):
+        age = (now - datetime.fromisoformat(forecast["updatedAt"])).total_seconds() / SECONDS_PER_MINUTE
+        _notify(f"Meso Market: no new Forecast today (the last one was made {_duration(age)} ago).")
 
     step = FAILED_MODEL_STEPS.get(forecast.get("fallbackReason"))
     if step is None:
         return
-    model_since = datetime.fromisoformat(forecast["modelSince"])
-    fallback_age = (datetime.now(timezone.utc) - model_since).total_seconds() / SECONDS_PER_MINUTE
-    # One hourly check falls in each window, so no state is needed (see _stale_alert_due).
-    if fallback_age % FALLBACK_REPEAT_MINUTES < HOURLY_CHECK_MINUTES:
-        if fallback_age < HOURLY_CHECK_MINUTES:
-            _notify(f"Meso Market: forecast is a Fallback Forecast - AutoETS {step} failed. Check the backend logs.")
-        else:
-            _notify(
-                f"Meso Market: forecast still a Fallback Forecast after {_duration(fallback_age)} "
-                f"(AutoETS {step} failed)."
-            )
+    if _is_from_today(forecast["modelSince"]):
+        _notify(f"Meso Market: forecast is a Fallback Forecast - AutoETS {step} failed. Check the backend logs.")
+    else:
+        fallback_age = (now - datetime.fromisoformat(forecast["modelSince"])).total_seconds() / SECONDS_PER_MINUTE
+        _notify(
+            f"Meso Market: forecast still a Fallback Forecast after {_duration(fallback_age)} (AutoETS {step} failed)."
+        )
 
 
 def _check_snapshot(data: dict) -> None:
@@ -244,12 +241,10 @@ def _ping_heartbeat(checks: str | None) -> None:
 
 
 def handler(event, context):
-    """Three separate EventBridge rules invoke this with a different
-    `checks` value: "prices" at :10 (time-sensitive - Price Alerts should
-    fire soon after the Average moves), "health" at :30 (forecast
-    staleness, checked after precompute's own :10 run), "snapshot" once
-    daily at 01:00 (30 min after the daily archive job itself; also checks
-    the 17:00 news scrape).
+    """Two separate EventBridge rules invoke this with a different `checks`
+    value: "prices" at :10 (time-sensitive - Price Alerts should fire soon
+    after the Average moves), "snapshot" once daily at 01:00 (after the
+    00:10 precompute and 00:50 archive; also checks the 17:00 news scrape).
 
     Pings that run's external heartbeat check only when the run completes;
     the heartbeat service alerts if the pings stop."""
@@ -282,8 +277,9 @@ def _run_checks(event) -> None:
             _notify(f"Meso Market: watchdog couldn't reach the alert-subscriptions endpoint: {error}")
             return
         _check_breakpoints(data, subscriptions)
-    elif event.get("checks") == "health":
-        _check_forecast(data)
     elif event.get("checks") == "snapshot":
-        _check_snapshot(data)
+        _check_forecast(data)
+        # The archive skips days with no new Forecast, so those already have an alert.
+        if data["forecast"] is not None and _is_from_today(data["forecast"]["updatedAt"]):
+            _check_snapshot(data)
         _check_news(data)

@@ -59,7 +59,7 @@ variable "discord_webhook_url" {
 }
 
 variable "internal_trigger_secret" {
-  description = "Shared secret required (in the POST body) to call /internal/trigger - used by both the hourly forecast precompute and the daily snapshot archive EventBridge rules"
+  description = "Shared secret required (in the POST body) to call /internal/trigger - used by both the daily forecast precompute and the daily snapshot archive EventBridge rules"
   type        = string
   sensitive   = true
 }
@@ -81,14 +81,8 @@ variable "heartbeat_url_prices" {
   sensitive   = true
 }
 
-variable "heartbeat_url_health" {
-  description = "External heartbeat ping URL for the watchdog's hourly health run"
-  type        = string
-  sensitive   = true
-}
-
 variable "heartbeat_url_snapshot" {
-  description = "External heartbeat ping URL for the watchdog's daily snapshot run"
+  description = "External heartbeat ping URL for the watchdog's daily run"
   type        = string
   sensitive   = true
 }

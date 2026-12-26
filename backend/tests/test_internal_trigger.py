@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -13,6 +14,7 @@ SAMPLE_FORECAST = SimpleNamespace(
     points=[{"datetime": "x"}],
     history_count=240,
     fallback_reason=None,
+    updated_at=str(datetime.now(timezone.utc)),
 )
 
 
@@ -71,6 +73,16 @@ def test_snapshot_daily_action_archives_the_cache(mock_cache, mock_insert, clien
 @patch("app.insert_forecast_snapshot")
 @patch("app.get_forecast_cache", return_value=None)
 def test_snapshot_daily_action_is_a_quiet_noop_before_first_precompute(mock_cache, mock_insert, client):
+    response = post(client, {"secret": TEST_SECRET, "action": "snapshot_daily"})
+    assert response.status_code == 200
+    mock_insert.assert_not_called()
+
+
+@patch("app.insert_forecast_snapshot")
+@patch("app.get_forecast_cache")
+def test_snapshot_daily_action_skips_a_forecast_from_a_previous_day(mock_cache, mock_insert, client):
+    yesterday = datetime.now(timezone.utc) - timedelta(days=1)
+    mock_cache.return_value = SimpleNamespace(**{**vars(SAMPLE_FORECAST), "updated_at": str(yesterday)})
     response = post(client, {"secret": TEST_SECRET, "action": "snapshot_daily"})
     assert response.status_code == 200
     mock_insert.assert_not_called()

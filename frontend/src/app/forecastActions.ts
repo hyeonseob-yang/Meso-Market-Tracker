@@ -13,6 +13,7 @@ export type Forecast = {
   modelParams: Record<string, unknown> | null;
   points: ForecastPoint[];
   historyCount: number;
+  updatedAt: string;
 };
 export type ForecastSnapshotRecord = {
   id: number;
@@ -35,7 +36,7 @@ export type ForecastSnapshot = ForecastSnapshotSummary & { points: ForecastPoint
 const GENERIC_ERROR = "Something went wrong - try again.";
 
 const FORECAST_QUERY = `
-  query { forecast { model modelParams points historyCount } }
+  query { forecast { model modelParams points historyCount updatedAt } }
 `;
 
 const FORECAST_SNAPSHOTS_QUERY = `

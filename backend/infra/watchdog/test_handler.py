@@ -1,5 +1,6 @@
 import json
 import os
+import sys
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
@@ -12,7 +13,6 @@ os.environ.setdefault("DISCORD_WEBHOOK_URL", "https://discord.com/api/webhooks/t
 os.environ.setdefault("ALERT_SUBSCRIPTIONS_URL", "https://example.com/internal/alert-subscriptions")
 os.environ.setdefault("WATCHDOG_SECRET", "test-watchdog-secret")
 os.environ.setdefault("HEARTBEAT_URL_PRICES", "https://hc-ping.example.com/prices")
-os.environ.setdefault("HEARTBEAT_URL_HEALTH", "https://hc-ping.example.com/health")
 os.environ.setdefault("HEARTBEAT_URL_SNAPSHOT", "https://hc-ping.example.com/snapshot")
 
 import handler  # noqa: E402
@@ -22,8 +22,8 @@ MULTIDAY_OUTAGE_REMINDERS = 23
 
 # Ages each check sees when its job ran on time.
 PRICE_CHECK_LAG_MINUTES = 10
-FORECAST_CHECK_LAG_MINUTES = 20
-SNAPSHOT_CHECK_LAG_MINUTES = 30
+FORECAST_CHECK_LAG_MINUTES = 44
+SNAPSHOT_CHECK_LAG_MINUTES = 10
 
 PRICE_AGE_ONE_MISSED = PRICE_CHECK_LAG_MINUTES + handler.STALE_AFTER_MINUTES
 PRICE_AGE_NEXT_CHECK = PRICE_AGE_ONE_MISSED + handler.HOURLY_CHECK_MINUTES
@@ -31,10 +31,8 @@ PRICE_AGE_FIRST_REMINDER = PRICE_AGE_ONE_MISSED + handler.STALE_REPEAT_MINUTES
 PRICE_AGE_MULTIDAY_REMINDER = PRICE_AGE_ONE_MISSED + MULTIDAY_OUTAGE_REMINDERS * handler.STALE_REPEAT_MINUTES
 PRICE_AGE_BETWEEN_REMINDERS = PRICE_AGE_MULTIDAY_REMINDER + handler.HOURLY_CHECK_MINUTES
 
-FORECAST_AGE_ONE_MISSED = FORECAST_CHECK_LAG_MINUTES + handler.STALE_AFTER_MINUTES
-FORECAST_AGE_NEXT_CHECK = FORECAST_AGE_ONE_MISSED + handler.HOURLY_CHECK_MINUTES
-FORECAST_AGE_FIRST_REMINDER = FORECAST_AGE_ONE_MISSED + handler.STALE_REPEAT_MINUTES
-FORECAST_AGE_MULTIDAY_REMINDER = FORECAST_AGE_ONE_MISSED + MULTIDAY_OUTAGE_REMINDERS * handler.STALE_REPEAT_MINUTES
+FORECAST_AGE_ONE_MISSED = FORECAST_CHECK_LAG_MINUTES + MINUTES_PER_DAY
+FORECAST_AGE_SIX_MISSED = FORECAST_CHECK_LAG_MINUTES + 6 * MINUTES_PER_DAY
 
 SNAPSHOT_AGE_JUST_UNDER_STALE = handler.SNAPSHOT_STALE_AFTER_MINUTES - 1
 SNAPSHOT_AGE_ONE_DAY_MISSED = SNAPSHOT_CHECK_LAG_MINUTES + MINUTES_PER_DAY
@@ -44,6 +42,20 @@ SNAPSHOT_AGE_SIX_DAYS_MISSED = SNAPSHOT_CHECK_LAG_MINUTES + 6 * MINUTES_PER_DAY
 # The daily check at 01:00 UTC runs 8 hours after the 17:00 UTC scrape.
 NEWS_CHECK_LAG_MINUTES = 8 * handler.MINUTES_PER_HOUR
 NEWS_AGE_ONE_RUN_MISSED = NEWS_CHECK_LAG_MINUTES + MINUTES_PER_DAY
+
+
+class DailyCheckTime(datetime):
+    """A clock stopped at the daily check, since a fresh Forecast is one saved on the current UTC day."""
+
+    @classmethod
+    def now(cls, tz=None):
+        return cls(2026, 12, 26, 1, 0, tzinfo=timezone.utc)
+
+
+@pytest.fixture(autouse=True)
+def stopped_clock(monkeypatch):
+    monkeypatch.setattr(handler, "datetime", DailyCheckTime)
+    monkeypatch.setattr(sys.modules[__name__], "datetime", DailyCheckTime)
 
 
 def _rows(*ages_minutes):
@@ -91,7 +103,7 @@ def _run(
     snapshot staleness (None rows simulates an unreachable API); returns
     whatever text got sent to Discord. checks picks which of the two
     EventBridge-scheduled invocations to simulate - "prices" (the default,
-    matching most of this file's tests) or "health"."""
+    matching most of this file's tests) or "snapshot"."""
     notifications = []
 
     def fake_post(url, body):
@@ -179,7 +191,7 @@ _DB_ERROR = [{"message": "Unable to fetch forecast snapshots right now."}]
 
 
 def test_null_data_with_errors_notifies_for_every_check():
-    for checks in ("prices", "health", "snapshot"):
+    for checks in ("prices", "snapshot"):
         notifications = _run(None, checks=checks, response={"data": None, "errors": _DB_ERROR})
         assert len(notifications) == 1
         assert "Tracker API returned an error" in notifications[0]
@@ -191,7 +203,7 @@ def test_partial_errors_notify_instead_of_reporting_missing_forecast():
         "data": {"latestPrices": _rows(30, 90), "forecast": None, "forecastSnapshots": _snapshots(30)},
         "errors": [{"message": "Unable to fetch the precomputed forecast right now."}],
     }
-    notifications = _run(None, checks="health", response=response)
+    notifications = _run(None, checks="snapshot", response=response)
     assert len(notifications) == 1
     assert "Tracker API returned an error" in notifications[0]
 
@@ -202,47 +214,49 @@ def test_null_data_without_errors_notifies():
     assert "Tracker API returned an error" in notifications[0]
 
 
-def test_healthy_forecast_sends_no_notification():
-    assert _run(_rows(30, 90), forecast_age_minutes=FORECAST_CHECK_LAG_MINUTES, checks="health") == []
+def test_fresh_forecast_sends_no_notification():
+    assert _run(_rows(30, 90), forecast_age_minutes=FORECAST_CHECK_LAG_MINUTES, checks="snapshot") == []
 
 
-def test_stale_forecast_after_one_missed_run_notifies_once():
-    notifications = _run(_rows(30, 90), forecast_age_minutes=FORECAST_AGE_ONE_MISSED, checks="health")
+def test_stale_forecast_after_one_missed_run_notifies():
+    notifications = _run(_rows(30, 90), forecast_age_minutes=FORECAST_AGE_ONE_MISSED, checks="snapshot")
+    assert notifications == ["Meso Market: no new Forecast today (the last one was made 25 hours ago)."]
+
+
+def test_stale_forecast_keeps_notifying_every_day():
+    notifications = _run(_rows(30, 90), forecast_age_minutes=FORECAST_AGE_SIX_MISSED, checks="snapshot")
+    assert notifications == ["Meso Market: no new Forecast today (the last one was made 6.0 days ago)."]
+
+
+def test_failed_forecast_run_sends_no_separate_missing_snapshot_alert():
+    notifications = _run(
+        _rows(30, 90),
+        forecast_age_minutes=FORECAST_AGE_ONE_MISSED,
+        snapshot_age_minutes=SNAPSHOT_AGE_ONE_DAY_MISSED,
+        checks="snapshot",
+    )
     assert len(notifications) == 1
-    assert "forecast cache hasn't refreshed" in notifications[0]
-
-
-def test_stale_forecast_at_next_check_does_not_renotify():
-    assert _run(_rows(30, 90), forecast_age_minutes=FORECAST_AGE_NEXT_CHECK, checks="health") == []
-
-
-def test_still_stale_forecast_at_first_reminder_notifies_again():
-    notifications = _run(_rows(30, 90), forecast_age_minutes=FORECAST_AGE_FIRST_REMINDER, checks="health")
-    assert len(notifications) == 1
-    assert "still stale" in notifications[0]
-
-
-def test_still_stale_forecast_after_days_keeps_notifying():
-    notifications = _run(_rows(30, 90), forecast_age_minutes=FORECAST_AGE_MULTIDAY_REMINDER, checks="health")
-    assert len(notifications) == 1
-    assert "still stale after 5.8 days" in notifications[0]
+    assert "no new Forecast today" in notifications[0]
 
 
 def test_missing_forecast_notifies():
-    notifications = _run(_rows(30, 90), forecast_age_minutes=None, checks="health")
+    notifications = _run(_rows(30, 90), forecast_age_minutes=None, checks="snapshot")
     assert len(notifications) == 1
     assert "no forecast has been computed yet" in notifications[0]
 
 
-# Ages of modelSince each health check sees, when the fallback started at a :10 precompute.
+def test_hourly_checks_skip_the_forecast():
+    assert _run(_rows(30, 90), forecast_age_minutes=FORECAST_AGE_ONE_MISSED) == []
+
+
+# Ages of modelSince each daily check sees, when the fallback started at that day's precompute.
 FALLBACK_AGE_FIRST_CHECK = FORECAST_CHECK_LAG_MINUTES
-FALLBACK_AGE_NEXT_CHECK = FALLBACK_AGE_FIRST_CHECK + handler.HOURLY_CHECK_MINUTES
 FALLBACK_AGE_FIRST_REMINDER = FALLBACK_AGE_FIRST_CHECK + MINUTES_PER_DAY
 FALLBACK_AGE_FIFTH_REMINDER = FALLBACK_AGE_FIRST_CHECK + 5 * MINUTES_PER_DAY
 
 
 def _run_fallback(fallback_reason, model_since_age_minutes):
-    """Health check against a fresh Forecast with the given fallback reason."""
+    """Daily check against a fresh Forecast with the given fallback reason."""
     now = datetime.now(timezone.utc)
     forecast = {
         "updatedAt": (now - timedelta(minutes=FORECAST_CHECK_LAG_MINUTES)).isoformat(),
@@ -257,7 +271,7 @@ def _run_fallback(fallback_reason, model_since_age_minutes):
             "newsScrapeStatus": _news_status(),
         }
     }
-    return _run(None, checks="health", response=response)
+    return _run(None, checks="snapshot", response=response)
 
 
 @pytest.mark.parametrize("reason, step", [("fit_failed", "fit"), ("predict_failed", "predict")])
@@ -267,14 +281,10 @@ def test_fallback_forecast_from_model_failure_notifies_at_first_check(reason, st
     assert f"Fallback Forecast - AutoETS {step} failed" in notifications[0]
 
 
-def test_fallback_forecast_at_next_check_does_not_renotify():
-    assert _run_fallback("fit_failed", FALLBACK_AGE_NEXT_CHECK) == []
-
-
 def test_fallback_forecast_reminds_once_a_day():
     notifications = _run_fallback("predict_failed", FALLBACK_AGE_FIRST_REMINDER)
     assert len(notifications) == 1
-    assert "still a Fallback Forecast after 24 hours (AutoETS predict failed)" in notifications[0]
+    assert "still a Fallback Forecast after 25 hours (AutoETS predict failed)" in notifications[0]
 
 
 def test_fallback_forecast_after_days_keeps_reminding():
@@ -416,7 +426,7 @@ def _run_breakpoints(rows, subscriptions):
     return notifications, notified_calls
 
 
-@pytest.mark.parametrize("checks", ["prices", "health", "snapshot"])
+@pytest.mark.parametrize("checks", ["prices", "snapshot"])
 def test_completed_run_pings_its_own_heartbeat(checks):
     with patch("handler._run_checks"), patch("handler._post") as post:
         handler.handler({"checks": checks}, None)

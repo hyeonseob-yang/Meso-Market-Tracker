@@ -50,7 +50,7 @@ _Avoid_: scraper, feed, bot
 ## Forecasting
 
 **Forecast**:
-The model's current projection of the Average over the coming hours, with confidence bands; refreshed hourly.
+The model's current projection of the Average over the coming hours, with confidence bands; refreshed once a day.
 _Avoid_: prediction, projection
 
 **Fallback Forecast**:

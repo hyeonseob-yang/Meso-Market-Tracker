@@ -1,4 +1,4 @@
-# Hourly staleness check, alerting to Discord. Stdlib-only Python, so a
+# Staleness checks and Price Alerts, sent to Discord. Stdlib-only Python, so a
 # plain zip rather than the container-image setup the main backend needs
 # for its dependencies.
 data "archive_file" "watchdog" {
@@ -51,7 +51,6 @@ resource "aws_lambda_function" "watchdog" {
       ALERT_SUBSCRIPTIONS_URL = "${aws_apigatewayv2_stage.default.invoke_url}/internal/alert-subscriptions"
       WATCHDOG_SECRET         = var.watchdog_secret
       HEARTBEAT_URL_PRICES    = var.heartbeat_url_prices
-      HEARTBEAT_URL_HEALTH    = var.heartbeat_url_health
       HEARTBEAT_URL_SNAPSHOT  = var.heartbeat_url_snapshot
     }
   }
@@ -61,7 +60,7 @@ resource "aws_lambda_function" "watchdog" {
 
 # Price/breakpoint checks are time-sensitive (an alert should fire soon
 # after a crossing), so they run at :10, right after the Collector's ~:01
-# post - rather than waiting for the :30 slot below.
+# post.
 resource "aws_cloudwatch_event_rule" "watchdog_prices_schedule" {
   name                = "meso-market-watchdog-prices"
   description         = "Runs the price staleness and breakpoint-alert checks at :10 past every hour"
@@ -82,33 +81,11 @@ resource "aws_lambda_permission" "watchdog_prices_eventbridge" {
   source_arn    = aws_cloudwatch_event_rule.watchdog_prices_schedule.arn
 }
 
-# Forecast staleness isn't time-sensitive - runs at :30, after precompute's
-# own :10 run has had a chance to complete.
-resource "aws_cloudwatch_event_rule" "watchdog_health_schedule" {
-  name                = "meso-market-watchdog-health"
-  description         = "Runs the forecast staleness check at :30 past every hour"
-  schedule_expression = "cron(30 * * * ? *)"
-}
-
-resource "aws_cloudwatch_event_target" "watchdog_health" {
-  rule  = aws_cloudwatch_event_rule.watchdog_health_schedule.name
-  arn   = aws_lambda_function.watchdog.arn
-  input = jsonencode({ checks = "health" })
-}
-
-resource "aws_lambda_permission" "watchdog_health_eventbridge" {
-  statement_id  = "AllowHealthEventBridgeInvoke"
-  action        = "lambda:InvokeFunction"
-  function_name = aws_lambda_function.watchdog.function_name
-  principal     = "events.amazonaws.com"
-  source_arn    = aws_cloudwatch_event_rule.watchdog_health_schedule.arn
-}
-
-# Snapshot staleness only needs checking once a day - the archive job itself
-# only runs once a day, at :30 past midnight UTC. Runs 30 min after that.
+# The precompute (00:10 UTC) and archive (00:50) run once a day, so checking
+# them once a day, after both, is enough.
 resource "aws_cloudwatch_event_rule" "watchdog_snapshot_schedule" {
   name                = "meso-market-watchdog-snapshot"
-  description         = "Runs the forecast-snapshot and news-scrape checks once a day at 01:00 UTC"
+  description         = "Runs the forecast, forecast-snapshot and news-scrape checks once a day at 01:00 UTC"
   schedule_expression = "cron(0 1 * * ? *)"
 }
 

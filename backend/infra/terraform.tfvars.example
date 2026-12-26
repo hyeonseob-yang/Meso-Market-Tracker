@@ -21,5 +21,4 @@ watchdog_secret = "your-watchdog-secret"
 
 # Ping URLs of the external heartbeat checks that alert if a watchdog run stops
 heartbeat_url_prices   = "https://hc-ping.com/your-prices-check-uuid"
-heartbeat_url_health   = "https://hc-ping.com/your-health-check-uuid"
 heartbeat_url_snapshot = "https://hc-ping.com/your-snapshot-check-uuid"

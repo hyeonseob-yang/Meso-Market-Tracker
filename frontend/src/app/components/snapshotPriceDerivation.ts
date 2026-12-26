@@ -4,7 +4,7 @@ import type { PriceRow } from "./chartConfig";
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const MS_PER_HOUR = 60 * 60 * 1000;
 
-// createdAt approximates the last history timestamp, within an hour.
+// createdAt approximates the last history timestamp, within a day.
 export function horizonLabel(snapshot: ForecastSnapshotSummary): string {
   const end = snapshot.lastPoint;
   if (!end) return "";

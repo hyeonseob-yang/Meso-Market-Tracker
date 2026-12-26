@@ -6,8 +6,8 @@
 
 resource "aws_cloudwatch_event_rule" "forecast_precompute_schedule" {
   name                = "meso-market-forecast-precompute"
-  description         = "Refits the forecast cache at :10 past every hour, after the Collector's expected :01 post"
-  schedule_expression = "cron(10 * * * ? *)"
+  description         = "Refits the forecast cache once a day at 00:10 UTC, after the Collector's expected :01 post"
+  schedule_expression = "cron(10 0 * * ? *)"
 }
 
 resource "aws_cloudwatch_event_target" "forecast_precompute" {
@@ -29,8 +29,8 @@ resource "aws_lambda_permission" "forecast_precompute_eventbridge" {
 
 resource "aws_cloudwatch_event_rule" "forecast_snapshot_schedule" {
   name                = "meso-market-forecast-snapshot-daily"
-  description         = "Archives the current forecast cache into forecast_snapshot once a day, 20 min after precompute"
-  schedule_expression = "cron(30 0 * * ? *)"
+  description         = "Archives the current forecast cache into forecast_snapshot once a day, after precompute and its two retries have had time to finish"
+  schedule_expression = "cron(50 0 * * ? *)"
 }
 
 resource "aws_cloudwatch_event_target" "forecast_snapshot" {

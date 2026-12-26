@@ -25,8 +25,8 @@ EventBridge invokes the backend Lambda at `/internal/trigger` (the adapter's pas
 
 | Action | When | Does |
 |---|---|---|
-| `precompute` | :10 every hour | fits the Forecast and saves it to `forecast_cache` |
-| `snapshot_daily` | 00:30 | saves the day's Archived Snapshot |
+| `precompute` | 00:10 | fits the Forecast and saves it to `forecast_cache` |
+| `snapshot_daily` | 00:50 | saves the day's Archived Snapshot, unless that day's `precompute` failed |
 | `scrape_news` | 17:00 | collects News Posts and Game Events |
 | `warm` | every 5 min | keep-warm ping, does nothing |
 
@@ -37,8 +37,7 @@ The watchdog sends Health Alerts to a Discord webhook, and Price Alerts to each 
 | Checks | When | Covers |
 |---|---|---|
 | `prices` | :10 every hour | stale Price Readings, Price Alerts |
-| `health` | :30 every hour | stale Forecast, Fallback Forecast from a model failure |
-| `snapshot` | 01:00 | missing Archived Snapshot, news scrape |
+| `snapshot` | 01:00 | stale Forecast, Fallback Forecast from a model failure, missing Archived Snapshot, news scrape |
 
 It keeps no state between runs. Reminder timing comes from the age of what it checks.
 

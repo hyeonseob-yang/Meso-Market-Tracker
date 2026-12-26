@@ -1,4 +1,5 @@
 import os
+from datetime import datetime, timezone
 
 from flask import Flask, jsonify, request
 from strawberry.flask.views import GraphQLView
@@ -53,6 +54,9 @@ def internal_trigger():
         cached = get_forecast_cache()
         if cached is None:
             return "", 200  # nothing precomputed yet - quiet no-op, not an error
+        made_at = datetime.fromisoformat(cached.updated_at).astimezone(timezone.utc)
+        if made_at.date() != datetime.now(timezone.utc).date():
+            return "", 200  # today's precompute failed - don't archive an older Forecast as today's
         insert_forecast_snapshot(cached.history_count, cached.points, cached.model, cached.model_params)
     elif action == "scrape_news":
         scrape_and_record()

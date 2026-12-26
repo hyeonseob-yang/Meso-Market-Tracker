@@ -14,6 +14,7 @@ import {
   Tooltip,
 } from "chart.js";
 import "chartjs-adapter-date-fns";
+import { format } from "date-fns";
 import Link from "next/link";
 import { Line } from "react-chartjs-2";
 
@@ -190,7 +191,11 @@ export default function AverageChart({
       </div>
       {layout && <GameEventStrip posts={newsPosts} layout={layout} />}
       {showForecast && forecastLoading && <p className="mt-2 text-xs text-gray-500">Loading forecast…</p>}
-      {showForecast && forecast && <p className="mt-2 text-xs text-gray-500">Model: {forecast.model}</p>}
+      {showForecast && forecast && (
+        <p className="mt-2 text-xs text-gray-500">
+          Model: {forecast.model} · Made {format(new Date(forecast.updatedAt), "MMM d, h:mm a")}
+        </p>
+      )}
     </div>
   );
 }

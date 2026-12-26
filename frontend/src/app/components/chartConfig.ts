@@ -93,11 +93,14 @@ export function computeSpanDays(
 }
 
 export function forecastDatasets(
-  anchor: PriceRow | null,
+  history: PriceRow[],
   forecast: ForecastPoint[],
 ): NonNullable<ChartData<"line", { x: string; y: number | null }[]>["datasets"]> {
   if (forecast.length === 0) return [];
 
+  // The Forecast can start before the newest readings, so it joins the last one before it.
+  const start = new Date(forecast[0].datetime).getTime();
+  const anchor = history.filter((p) => new Date(p.datetime).getTime() < start).at(-1);
   const lead = anchor ? [{ x: anchor.datetime, y: anchor.average }] : [];
 
   return [
@@ -133,7 +136,6 @@ export function buildChartData(
   // For comparing a saved snapshot's forecast against what really happened.
   actual: PriceRow[] = [],
 ): ChartData<"line", { x: string; y: number | null }[]> {
-  const anchor = history[history.length - 1] ?? null;
   return {
     datasets: [
       {
@@ -141,7 +143,7 @@ export function buildChartData(
         data: history.map((p) => ({ x: p.datetime, y: p.average })),
         borderColor: "#1d4ed8",
       },
-      ...forecastDatasets(anchor, forecast),
+      ...forecastDatasets(history, forecast),
       ...(actual.length > 0
         ? [
             {
