@@ -31,7 +31,7 @@ PRICE_AGE_FIRST_REMINDER = PRICE_AGE_ONE_MISSED + handler.STALE_REPEAT_MINUTES
 PRICE_AGE_MULTIDAY_REMINDER = PRICE_AGE_ONE_MISSED + MULTIDAY_OUTAGE_REMINDERS * handler.STALE_REPEAT_MINUTES
 PRICE_AGE_BETWEEN_REMINDERS = PRICE_AGE_MULTIDAY_REMINDER + handler.HOURLY_CHECK_MINUTES
 
-FORECAST_AGE_ONE_MISSED = FORECAST_CHECK_LAG_MINUTES + handler.STALE_AFTER_MINUTES
+FORECAST_AGE_ONE_MISSED = FORECAST_CHECK_LAG_MINUTES + MINUTES_PER_DAY
 FORECAST_AGE_NEXT_CHECK = FORECAST_AGE_ONE_MISSED + handler.HOURLY_CHECK_MINUTES
 FORECAST_AGE_FIRST_REMINDER = FORECAST_AGE_ONE_MISSED + handler.STALE_REPEAT_MINUTES
 FORECAST_AGE_MULTIDAY_REMINDER = FORECAST_AGE_ONE_MISSED + MULTIDAY_OUTAGE_REMINDERS * handler.STALE_REPEAT_MINUTES
@@ -206,10 +206,15 @@ def test_healthy_forecast_sends_no_notification():
     assert _run(_rows(30, 90), forecast_age_minutes=FORECAST_CHECK_LAG_MINUTES, checks="health") == []
 
 
+def test_forecast_waiting_for_its_next_daily_run_never_notifies():
+    for age in range(FORECAST_CHECK_LAG_MINUTES, FORECAST_AGE_ONE_MISSED, handler.HOURLY_CHECK_MINUTES):
+        assert _run(_rows(30, 90), forecast_age_minutes=age, checks="health") == []
+
+
 def test_stale_forecast_after_one_missed_run_notifies_once():
     notifications = _run(_rows(30, 90), forecast_age_minutes=FORECAST_AGE_ONE_MISSED, checks="health")
     assert len(notifications) == 1
-    assert "forecast cache hasn't refreshed" in notifications[0]
+    assert "forecast cache hasn't refreshed in 24 hours" in notifications[0]
 
 
 def test_stale_forecast_at_next_check_does_not_renotify():
@@ -225,7 +230,7 @@ def test_still_stale_forecast_at_first_reminder_notifies_again():
 def test_still_stale_forecast_after_days_keeps_notifying():
     notifications = _run(_rows(30, 90), forecast_age_minutes=FORECAST_AGE_MULTIDAY_REMINDER, checks="health")
     assert len(notifications) == 1
-    assert "still stale after 5.8 days" in notifications[0]
+    assert "still stale after 6.8 days" in notifications[0]
 
 
 def test_missing_forecast_notifies():
