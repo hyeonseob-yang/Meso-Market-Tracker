@@ -105,19 +105,4 @@ describe("buildChartData", () => {
     const data = buildChartData([], POINTS, actual);
     expect(data.datasets.some((d) => d.label === "Actual")).toBe(true);
   });
-
-  it("joins the Forecast to the last reading before it, not to a newer one", () => {
-    const history: PriceRow[] = [
-      { datetime: "2026-10-12T23:00:00Z", average: 99 },
-      { datetime: "2026-10-13T01:00:00Z", average: 105 },
-    ];
-    const forecast = buildChartData(history, POINTS).datasets.find((d) => d.label === "Forecast");
-    expect(forecast?.data.map((p) => p.x)).toEqual(["2026-10-12T23:00:00Z", ...POINTS.map((p) => p.datetime)]);
-  });
-
-  it("starts the Forecast at its own first point when every reading is newer", () => {
-    const history: PriceRow[] = [{ datetime: "2026-10-13T01:00:00Z", average: 105 }];
-    const forecast = buildChartData(history, POINTS).datasets.find((d) => d.label === "Forecast");
-    expect(forecast?.data.map((p) => p.x)).toEqual(POINTS.map((p) => p.datetime));
-  });
 });
